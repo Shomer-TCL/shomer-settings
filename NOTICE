@@ -1,0 +1,20 @@
+Shomer Settings
+
+A settings app for Shomer on the TCL Flip 2 (Android 11, keypad flip phone).
+
+It is a fork of two GPL projects by NineTailsFlip, with their full history kept in this repo:
+
+- settings9: https://github.com/NineTailsFlip/settings9
+  forked at commit 60f72b5550ff39aa8123bad5d4bae1439953677f (Settings 0.5.0),
+  licensed under the GNU General Public License, version 3 (see LICENSE).
+- nine-core: https://github.com/NineTailsFlip/nine-core
+  vendored at commit 4c5b26568d0c71adf2b3b657d8c2cfa9f6dd5040 into nine-core/,
+  licensed under the GNU General Public License, version 3 or (at your option)
+  any later version (see nine-core/LICENSE).
+
+Changes made for Shomer: package renamed to com.shomer.settings; built for Android 11
+(minSdk/targetSdk 30); the updater, accounts, developer options, unknown sources,
+default-app picker, status bar/shade, outer screen and internet/install permissions
+removed; Shomer pages and look added. Each change is in the git history.
+
+This fork is also licensed under the GNU General Public License, version 3.
