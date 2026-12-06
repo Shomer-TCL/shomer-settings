@@ -15,6 +15,10 @@ It is a fork of two GPL projects by NineTailsFlip, with their full history kept 
 Changes made for Shomer: package renamed to com.shomer.settings; built for Android 11
 (minSdk/targetSdk 30); the updater, accounts, developer options, unknown sources,
 default-app picker, status bar/shade, outer screen and internet/install permissions
-removed; Shomer pages and look added. Each change is in the git history.
+removed; Shomer pages (hotspot and tethering, Do not disturb, calls, data usage, SIMs,
+keypad and flip, emergency, search) and look added. Each change is in the git history.
+
+It uses ZXing core 3.5.3 (https://github.com/zxing/zxing), Apache License 2.0, to draw
+the hotspot's QR code.
 
 This fork is also licensed under the GNU General Public License, version 3.

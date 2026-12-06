@@ -56,9 +56,10 @@ class SecurityScreen : Screen("Security") {
                 add(Row("Set a PIN", "4 to 16 digits") { askNew(null) })
             }
             add(header("Privacy"))
-            add(Row("Permission manager", "which apps may use what") {
-                start(Intent("android.intent.action.MANAGE_PERMISSIONS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            })
+            // No link to Android's own permission manager: it would let anyone take permissions
+            // away from the filter or the MDM. An app's permissions are on its own page (Apps),
+            // only for apps that aren't part of the phone (Protect).
+            add(Row("App permissions", "Apps → an app → Permissions") { open(Screens.APPS) })
             val showPasswords = context.systemInt(Settings.System.TEXT_SHOW_PASSWORD, 1) == 1
             add(Row("Show passwords", if (showPasswords) "each letter briefly as typed" else "never", adjust = {
                 Settings.System.putInt(context.contentResolver, Settings.System.TEXT_SHOW_PASSWORD, if (showPasswords) 0 else 1)
@@ -100,17 +101,15 @@ class LocationScreen : Screen("Location") {
         return listOf(
             Row("Use location", onOff(on), adjust = {
                 // LocationManager.setLocationEnabledForUser: @SystemApi.
-                if (Hidden.call(lm!!, "setLocationEnabledForUser", Hidden.BOOLEAN to !on, UserHandle::class.java to Process.myUserHandle()) == null) {
+                if (!locked(android.os.UserManager.DISALLOW_CONFIG_LOCATION, android.os.UserManager.DISALLOW_SHARE_LOCATION) &&
+                    !Hidden.run(lm!!, "setLocationEnabledForUser", Hidden.BOOLEAN to !on, UserHandle::class.java to Process.myUserHandle())
+                ) {
                     say("Android didn't change it")
                 }
             }),
-            Row("App access", "which apps may know where you are") {
-                start(
-                    Intent("android.intent.action.MANAGE_PERMISSION_APPS")
-                        .putExtra("android.intent.extra.PERMISSION_NAME", "android.permission-group.LOCATION")
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            },
+            // No per-permission app list (Android's permission manager): it would let anyone stop
+            // the MDM from knowing where the phone is. Each app's own page has its permissions.
+            Row("App access", "Apps → an app → Permissions") { open(Screens.APPS) },
         )
     }
 }

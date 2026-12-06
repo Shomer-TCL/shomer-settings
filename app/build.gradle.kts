@@ -81,6 +81,11 @@ android {
         disable += "BlockedPrivateApi"
         disable += "WifiManagerLeak"
         disable += "QueryAllPackagesPermission"
+        // A ROM's system app, not a Play listing: the image pins the SDK and library versions,
+        // and builds must not depend on what lint finds online that day.
+        disable += "ExpiredTargetSdkVersion"
+        disable += "GradleDependency"
+        disable += "NewerVersionAvailable"
         warningsAsErrors = true
         abortOnError = true
     }
@@ -88,6 +93,8 @@ android {
 
 dependencies {
     implementation(project(":core"))
+    // QR codes for joining the hotspot (Apache-2.0; no network, no tracking).
+    implementation("com.google.zxing:core:3.5.3")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.13")
 }

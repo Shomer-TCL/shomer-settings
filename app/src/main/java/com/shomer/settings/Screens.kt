@@ -30,6 +30,22 @@ object Screens {
     const val ZONES = "zones"
     const val RESET = "reset"
     const val ABOUT = "about"
+    const val HOTSPOT = "hotspot"
+    const val HOTSPOT_QR = "hotspot_qr"
+    const val DATA_USAGE = "data_usage"
+    const val SIMS = "sims"
+    const val DND = "dnd"
+    const val DND_RULE = "dnd_rule"
+    const val DND_STARRED = "dnd_starred"
+    const val CALLS = "calls"
+    const val KEYPAD = "keypad"
+    const val EMERGENCY = "emergency"
+    const val SEARCH = "search"
+
+    /** Every page name, for checks. */
+    val ALL = listOf(MAIN, NETWORK, WIFI, MOBILE, BLUETOOTH, APPS, APP, NOTIFICATIONS, SOUND, DISPLAY, NIGHT_LIGHT,
+        BATTERY, STORAGE, SECURITY, LOCATION, ACCESSIBILITY, SYSTEM, LANGUAGES, KEYBOARD, LAYOUTS, DATE_TIME, ZONES,
+        RESET, ABOUT, HOTSPOT, HOTSPOT_QR, DATA_USAGE, SIMS, DND, DND_RULE, DND_STARRED, CALLS, KEYPAD, EMERGENCY, SEARCH)
 
     fun create(name: String, arg: String?): Screen = when (name) {
         NETWORK -> NetworkScreen()
@@ -55,6 +71,17 @@ object Screens {
         ZONES -> ZonesScreen()
         RESET -> ResetScreen()
         ABOUT -> AboutScreen()
+        HOTSPOT -> HotspotScreen()
+        HOTSPOT_QR -> HotspotQrScreen()
+        DATA_USAGE -> DataUsageScreen()
+        SIMS -> SimsScreen()
+        DND -> DndScreen()
+        DND_RULE -> if (arg.isNullOrEmpty()) DndScreen() else DndRuleScreen(arg)
+        DND_STARRED -> DndStarredScreen()
+        CALLS -> CallsScreen()
+        KEYPAD -> KeypadScreen()
+        EMERGENCY -> EmergencyScreen()
+        SEARCH -> SearchScreen()
         else -> MainScreen()
     }
 
@@ -75,7 +102,20 @@ object Screens {
         Settings.ACTION_APPLICATION_DETAILS_SETTINGS to APP,
         Settings.ACTION_APP_NOTIFICATION_SETTINGS to APP,
         "android.settings.ALL_APPS_NOTIFICATION_SETTINGS" to NOTIFICATIONS,
-        "android.settings.ZEN_MODE_SETTINGS" to NOTIFICATIONS,
+        "android.settings.ZEN_MODE_SETTINGS" to DND,
+        "android.settings.ZEN_MODE_PRIORITY_SETTINGS" to DND,
+        "android.settings.ZEN_MODE_AUTOMATION_SETTINGS" to DND,
+        "android.settings.ZEN_MODE_SCHEDULE_RULE_SETTINGS" to DND,
+        "android.settings.TETHER_SETTINGS" to HOTSPOT,
+        "android.settings.TETHER_PROVISIONING_UI" to HOTSPOT,
+        "com.android.settings.WIFI_TETHER_SETTINGS" to HOTSPOT,
+        Settings.ACTION_DATA_USAGE_SETTINGS to DATA_USAGE,
+        "android.settings.MOBILE_DATA_USAGE" to DATA_USAGE,
+        "android.settings.SIM_SETTINGS" to SIMS,
+        "android.settings.MANAGE_ALL_SIM_PROFILES_SETTINGS" to SIMS,
+        "android.settings.CALL_SETTINGS" to CALLS,
+        "android.settings.EMERGENCY_SETTINGS" to EMERGENCY,
+        "android.settings.APP_SEARCH_SETTINGS" to SEARCH,
         Settings.ACTION_SOUND_SETTINGS to SOUND,
         Settings.ACTION_DISPLAY_SETTINGS to DISPLAY,
         "android.settings.DARK_THEME_SETTINGS" to DISPLAY,

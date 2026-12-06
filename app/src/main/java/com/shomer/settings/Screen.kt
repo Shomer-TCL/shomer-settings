@@ -43,6 +43,8 @@ interface ScreenHost {
      *  nothing. */
     fun choose(question: String, choices: List<Pair<String, () -> Unit>>)
     fun close()
+    /** Shows [text] as a big QR code over the page (a hotspot to join); null hides it. */
+    fun showCode(text: String?) {}
 }
 
 /**
@@ -86,6 +88,15 @@ abstract class Screen(open val title: String) {
     protected fun open(name: String, arg: String? = null) = host.open(name, arg)
     protected fun choose(question: String, choices: List<Pair<String, () -> Unit>>) = host.choose(question, choices)
     protected fun refresh() = host.refresh()
+
+    /** True (and says so) when the phone's management has locked this setting: a
+     *  UserManager.DISALLOW_* restriction a filter or MDM set. Every row that changes a setting a
+     *  restriction can cover asks first, so these Settings never undo what the filter set. */
+    protected fun locked(vararg restrictions: String): Boolean {
+        if (restrictions.none { Protect.blocked(context, it) }) return false
+        say("locked on this phone")
+        return true
+    }
 }
 
 /** "on"/"off", the way every toggle row shows its value. */

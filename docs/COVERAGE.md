@@ -1,224 +1,53 @@
-# What these Settings cover
+# What Shomer Settings covers
 
-The full list of the stock Settings app (LineageOS 23.2, Android 16: `packages/apps/Settings`,
-its `res/xml` pages) and our own additions, each with where it stands. This is the to-do list:
-once every row here is done, and the system dialogs at the end too, the stock app can leave the
-image.
+Every page, what it does, and what is left out on purpose. Shomer Settings replaces the stock
+Settings app on the TCL Flip 2 (Android 11): it answers the `android.settings.*` intents
+(docs/ROM-INTEGRATION.md), so apps, the launcher's quick tiles and the phone app all land here.
 
-- ✅ — here, in the Nine look
-- ↗ — opens Android's own page for it, from a row here (the permission controller, the ringtone
-  picker, an app's own settings): those aren't part of stock Settings and stay
-- ⏳ — not yet; until then the stock app's page is reachable from `*` → "Android's own settings"
+Every switch that a phone-management restriction (`UserManager.DISALLOW_*`, set by the filter or
+an MDM) covers asks first and says "locked on this phone" instead of changing it.
 
-## Network & internet
+## Pages
 
-| Stock | Here |
+| Page | What it has |
 |---|---|
-| Internet (Wi-Fi on/off, networks, join with a password, saved networks, forget) | ✅ |
-| Wi-Fi: enterprise (EAP) networks, network details, IP settings, Wi-Fi preferences | ⏳ |
-| Calls & SMS, SIMs | ⏳ |
-| Mobile data, roaming | ✅ |
-| Access point names | ↗ (stock page) |
-| Airplane mode | ✅ |
-| Hotspot & tethering | ⏳ |
-| Data Saver, data usage | ⏳ |
-| VPN | ⏳ |
-| Private DNS | ⏳ |
-| Adaptive connectivity, mobile network security | ⏳ |
+| Network & internet | Wi-Fi, mobile network, hotspot & tethering, data usage, airplane mode |
+| Wi-Fi | on/off, networks, join with a password, saved networks, forget |
+| Mobile network | mobile data, roaming, data usage, SIM cards |
+| SIM cards | each SIM's name (rename), carrier and number; with two SIMs, which one for data, calls and texts |
+| Hotspot & tethering | Wi-Fi hotspot on/off, connected devices, name, security (WPA2, WPA2/WPA3, WPA3, open), password, show password, share with a QR code, band, hide the name, turn off when nobody's on, devices allowed; USB tethering; Bluetooth tethering; data used |
+| Data usage | this month's mobile and Wi-Fi totals, Data saver, the day the month starts, the apps that used most |
+| Bluetooth | on/off, the phone's name, paired devices (connect, forget), pair a new device |
+| Calls | the Shomer phone app's options (open the flip to answer, close it to end, answer with, record calls, speed dial, tone length), ringtone and vibrate, SIM for calls, the carrier's caller ID, call waiting, forwarding, voicemail, fixed dialing numbers |
+| Apps | every app (system apps from the menu); an app's page: open, notifications, permissions, force stop, uninstall, clear cache, clear data. Apps that are part of the phone show "Protected" and nothing else |
+| Notifications | Do not disturb, the lock screen and its contents, per-app (on the app's page) |
+| Do not disturb | on/off, what it silences, for how long, who can still reach you (calls, repeat callers, messages, conversations, starred contacts), sounds that still play, how silenced notifications show, schedules (name, times, days, an alarm ends it, delete) |
+| Sound & vibration | ring / vibrate / silent, five volumes, ringtone, notification and alarm sounds, vibrate when ringing, keypad tones |
+| Keypad & flip | key sounds, key vibration, dial pad tones, lock and unlock sound, power key ends a call, typing, the flip's call options, charging sound |
+| Display | brightness, adaptive brightness, screen timeout, dark theme, Night Light, auto-rotate, text size, stay on while charging |
+| Battery | charge, Battery saver, percentage in the status bar |
+| Storage | used and free, apps, files |
+| Security | set, change or remove the screen-lock PIN; show passwords |
+| Location | use location |
+| Emergency | the network's emergency numbers, emergency information, wireless emergency alerts |
+| Accessibility | high-contrast text, color inversion, remove animations, accessibility services |
+| System | languages, keyboard and K9 layouts, date and time (automatic, zone, by hand, 24-hour), reset |
+| About phone | name, model, versions, phone number, IMEI, IP address, uptime |
+| Search settings | find a page by any word (`*` on any page) |
 
-## Connected devices
+## Left out on purpose
 
-| Stock | Here |
-|---|---|
-| Bluetooth on/off, the phone's name | ✅ |
-| Saved (paired) devices, connect | ✅ |
-| Forget a device | ✅ (`*`) |
-| Pair new device (scan, pair) | ✅ — the PIN prompt is still the stock app's dialog |
-| Device details (profiles: calls, media) | ⏳ |
-| Audio sharing, media devices, "Play media to" | ⏳ |
-| Connection preferences: NFC, printing, Android Auto, Nearby Share | ⏳ |
-| USB (file transfer, charging only) | ⏳ |
+These could switch the filter or the phone's management off, or reach the internet around them:
 
-## Apps
-
-| Stock | Here |
-|---|---|
-| All apps (with system apps from `*`) | ✅ |
-| App info: version, size, open | ✅ |
-| App info: notifications on/off | ✅ |
-| App info: permissions | ↗ |
-| App info: force stop, turn off / uninstall, clear data | ✅ |
-| App info: clear cache only, storage details, mobile data, battery, open by default, language | ⏳ |
-| Default apps (phone, messages, home screen, browser) | ✅ list, ↗ choose |
-| Recently opened apps | ⏳ |
-| Unused apps, app battery usage, cloned apps, aspect ratio | ⏳ |
-| Special app access (all files, display over apps, usage access, battery optimization, alarms, install unknown apps…) | ⏳ — "Install unknown apps" ↗ |
-
-## Notifications
-
-| Stock | Here |
-|---|---|
-| Do not disturb on/off | ✅ |
-| Do not disturb schedules and exceptions (priority modes) | ⏳ |
-| Notifications on the lock screen, their contents | ✅ |
-| Per-app notifications | ✅ (on the app's page) |
-| Notification history, conversations, bubbles | ⏳ |
-| Notification access (apps that read notifications) | ⏳ |
-| Heads-up (pop-up) notifications | ✅ — on the status bar's line (`StatusBarService`); SystemUI's are off |
-| Notification cooldown, snoozing, dot on app icon, blink light | ⏳ |
-| Wireless emergency alerts | ⏳ |
-
-## Sound & vibration
-
-| Stock | Here |
-|---|---|
-| Ring / vibrate / silent | ✅ |
-| Media, call, ring, notification, alarm volume | ✅ |
-| Ringtone, notification sound, alarm sound | ✅ list, ↗ pick |
-| Vibrate when ringing | ✅ |
-| Dial pad tones | ✅ |
-| Screen locking, charging, docking, touch sounds | ⏳ |
-| Vibration & haptics, sound patterns, spatial audio, "Take call on" | ⏳ |
-| Shortcut to prevent ringing, power-on sounds | ⏳ |
-
-## Display
-
-| Stock | Here |
-|---|---|
-| Brightness level, adaptive brightness | ✅ |
-| Screen timeout | ✅ |
-| Dark theme | ✅ |
-| Text size (font scale) | ✅ |
-| Stay on while charging | ✅ (also in developer options) |
-| Display size | ⏳ |
-| Night Light: on/off, intensity, schedule (sunset to sunrise, set times) | ✅ (Display → Night Light; a switch in the shade) |
-| Colors, color contrast | ⏳ |
-| Lock screen: always show time and info, ambient display | ⏳ |
-| Auto-rotate | ✅ (Display; a switch in the shade) |
-| Screen resolution, refresh rate | — not on thor2 (fixed screen) |
-| Screen saver | ⏳ |
-| Wake on plug, Lineage: tap to wake/sleep, LiveDisplay | ⏳ |
-
-## Battery
-
-| Stock | Here |
-|---|---|
-| Charge level, charging | ✅ |
-| Battery Saver on/off | ✅ |
-| Battery percentage in the status bar | ✅ |
-| Battery usage (per app), battery information, Battery Manager | ⏳ |
-
-## Storage
-
-| Stock | Here |
-|---|---|
-| Used / free | ✅ |
-| Apps by size | ✅ via Apps |
-| Files | ↗ (Files app) |
-| Images / videos / audio / documents / games / system breakdown | ⏳ |
-| Storage manager, free up space, trash | ⏳ |
-
-## Security & privacy
-
-| Stock | Here |
-|---|---|
-| Screen lock: set, change, remove a PIN | ✅ |
-| Screen lock: pattern, password, swipe | ⏳ |
-| Fingerprint, face | — not on thor2 |
-| Permission manager | ↗ |
-| Show passwords | ✅ |
-| Install unknown apps | ↗ |
-| Device admin apps, trust agents, SIM lock, encryption & credentials, Smart Lock, app pinning | ⏳ |
-| Privacy dashboard, camera/microphone access toggles, clipboard access, show media on lock screen | ⏳ |
-| Safety center | — (no Safety center in this build) |
-
-## Location
-
-| Stock | Here |
-|---|---|
-| Use location | ✅ |
-| App location permissions | ↗ |
-| Recent access, location services (Wi-Fi/Bluetooth scanning), assisted GPS | ⏳ |
-
-## Passwords & accounts
-
-| Stock | Here |
-|---|---|
-| Accounts on the phone | ✅ (list) |
-| Add an account | ✅ — the account's own app takes it from there |
-| Remove an account, per-account sync | ⏳ |
-| Automatically sync app data | ✅ |
-| Passwords, autofill service | ⏳ |
-
-## Accessibility
-
-| Stock | Here |
-|---|---|
-| Text size | ✅ (Display) |
-| High-contrast text | ✅ |
-| Color inversion | ✅ |
-| Remove animations | ✅ |
-| Accessibility services (screen readers and others) on/off | ✅ |
-| Magnification, extra dim, color correction, captions, audio, timing, shortcuts, text-to-speech | ⏳ |
-
-## System
-
-| Stock | Here |
-|---|---|
-| Languages (the phone's) | ✅ |
-| Keyboard: which keyboard is in use | ✅ |
-| Keyboard: K9's layouts, any number | ✅ (extra: K9's LanguagesProvider) |
-| Keyboard: its own settings | ↗ (K9's Settings) |
-| Physical keyboard layouts, spell checker, text-to-speech | ⏳ |
-| Date & time: automatic, time zone (west to east), by hand, 24-hour | ✅ |
-| Gestures (Lineage: buttons, power menu) | ⏳ — "Long press Home" ✅ (extra, thor2) |
-| System updates | ⏳ (LineageOS Updater isn't in this image) |
-| Users | ⏳ |
-| Reset: erase everything | ✅ |
-| Reset: Wi-Fi/mobile/Bluetooth, app preferences | ⏳ |
-| Developer options: on/off, USB debugging, stay awake | ✅ |
-| Developer options: the rest | ↗ (stock page) |
-| Backup | ⏳ |
-
-## About phone
-
-| Stock | Here |
-|---|---|
-| Device name | ✅ |
-| Model, Android version (security patch), LineageOS version, kernel | ✅ |
-| Build number (7 presses: developer options) | ✅ |
-| Phone number, IMEI, IP address, uptime | ✅ |
-| SIM status, Wi-Fi and Bluetooth MAC, EID | ⏳ |
-| Legal information, regulatory labels | ⏳ |
-
-## Our own additions
-
-| What | Here |
-|---|---|
-| K9 layouts, more than one at a time (also a step of the first-time setup) | ✅ |
-| The status bar: time, notifications, alarm, Do not disturb, ringer, Bluetooth, Wi-Fi, signal, battery; always shown (patch `0011`) | ✅ — `StatusBarService` |
-| The notification shade and quick settings, in place of SystemUI's panel (long press Home, apps expanding the status bar; patch `0010`) | ✅ — `ShadeActivity` |
-| Shade: notifications newest first, the music, open/dismiss/clear all, actions and typed replies | ✅ |
-| Shade: Wi-Fi, Bluetooth, mobile data, airplane, flashlight, Do not disturb, sound mode, brightness, Night Light, auto-rotate, location, battery saver | ✅ |
-| Shade: hotspot, screen cast, third-party Quick Settings tiles (`TileService`) | ⏳ |
-| The Nine apps' look (font, hint bar) for all of them at once, as in the first-time setup | ⏳ |
-| Outer screen (ThorSubScreen): Display → Outer screen, through ThorSubScreen's `PrefsProvider` | ✅ |
-| Buttons and lid (ThorSubScreen's keys, the red key, long press Home, the lid): System → Buttons and lid | ✅ |
-| Recent apps (L9) | ✅ — in L9, not here |
-
-## The system's own dialogs in the stock app
-
-These aren't pages anyone opens from a list: Android starts them itself. They stay with the stock
-app until they move here, and it can't leave the image before then.
-
-| Dialog | Here |
-|---|---|
-| Bluetooth pairing PIN / confirm (`BluetoothPairingRequest`) | ⏳ |
-| Bluetooth "allow access to contacts/messages", turn-on requests from apps | ⏳ |
-| The home screen before the first unlock after a restart (`FallbackHome`) | ⏳ |
-| Confirm the screen lock for another app (`CONFIRM_DEVICE_CREDENTIAL`), choose a new lock (`SET_NEW_PASSWORD`) | ⏳ |
-| Wi-Fi requests from apps (`REQUEST_ENABLE`, network request, Wi-Fi picker) | ⏳ |
-| Add a device admin, request to ignore battery optimizations, usage access requests | ⏳ |
-| Add an account (`ADD_ACCOUNT_SETTINGS`) | ⏳ |
-| App widgets: bind, pick | ⏳ |
-| Quick Settings tile long-presses into pages not listed above | ✅ — `*` on a switch in the shade opens its page |
+- Device admin, device owner and profile owner pages; work profile; accounts
+- Unknown sources, developer options, USB debugging and ADB
+- VPN and a private DNS editor; access point names (APN)
+- Android's own permission manager (per-permission lists, location app access): an app's own
+  permissions are on its page, and only for apps that aren't part of the phone
+- Stopping, disabling or clearing the filter, the management, the store, the launcher or any
+  system app
+- The default-app picker; a browser or any web link
+- The SIM-PIN page and any other page in the stock app (its Up arrow leads to the rest of it);
+  the stock app stays installed but hidden, for the dialogs Android starts itself
+- Reset when the phone is managed (it would wipe the management off)
+- WPS push-button for the hotspot: Android 11 has none; a QR code does the same job

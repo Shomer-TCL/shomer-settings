@@ -45,6 +45,19 @@
     <uses-permission android:name="android.permission.GRANT_RUNTIME_PERMISSIONS" />
     <uses-permission android:name="android.permission.MASTER_CLEAR" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- Hotspot and USB / Bluetooth tethering (TetheringManager, SoftApConfiguration). -->
+    <uses-permission android:name="android.permission.TETHER_PRIVILEGED" />
+    <uses-permission android:name="android.permission.OVERRIDE_WIFI_CONFIG" />
+    <!-- Data usage: NetworkStatsManager for every app. -->
+    <uses-permission android:name="android.permission.READ_NETWORK_USAGE_HISTORY" />
+    <!-- Do not disturb: picking starred contacts. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- The Shomer phone app's call options (flip to answer, record calls...). -->
+    <uses-permission android:name="com.shomer.phone.permission.CALL_SETTINGS" />
+
+    <queries>
+        <package android:name="com.shomer.phone" />
+    </queries>
 
 
     <application
@@ -81,9 +94,21 @@
                 <action android:name="android.settings.MANAGE_APPLICATIONS_SETTINGS" />
                 <action android:name="android.settings.MANAGE_ALL_APPLICATIONS_SETTINGS" />
                 <action android:name="android.settings.APP_NOTIFICATION_SETTINGS" />
-                <action android:name="android.settings.MANAGE_DEFAULT_APPS_SETTINGS" />
                 <action android:name="android.settings.ALL_APPS_NOTIFICATION_SETTINGS" />
                 <action android:name="android.settings.ZEN_MODE_SETTINGS" />
+                <action android:name="android.settings.ZEN_MODE_PRIORITY_SETTINGS" />
+                <action android:name="android.settings.ZEN_MODE_AUTOMATION_SETTINGS" />
+                <action android:name="android.settings.ZEN_MODE_SCHEDULE_RULE_SETTINGS" />
+                <action android:name="android.settings.TETHER_SETTINGS" />
+                <action android:name="android.settings.TETHER_PROVISIONING_UI" />
+                <action android:name="com.android.settings.WIFI_TETHER_SETTINGS" />
+                <action android:name="android.settings.DATA_USAGE_SETTINGS" />
+                <action android:name="android.settings.MOBILE_DATA_USAGE" />
+                <action android:name="android.settings.SIM_SETTINGS" />
+                <action android:name="android.settings.MANAGE_ALL_SIM_PROFILES_SETTINGS" />
+                <action android:name="android.settings.CALL_SETTINGS" />
+                <action android:name="android.settings.EMERGENCY_SETTINGS" />
+                <action android:name="android.settings.APP_SEARCH_SETTINGS" />
                 <action android:name="android.settings.SOUND_SETTINGS" />
                 <action android:name="android.settings.DISPLAY_SETTINGS" />
                 <action android:name="android.settings.DARK_THEME_SETTINGS" />

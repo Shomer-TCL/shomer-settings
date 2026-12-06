@@ -2,7 +2,6 @@ package com.shomer.settings
 
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.util.Log
 
@@ -23,6 +22,16 @@ object Hidden {
     } catch (e: Exception) {
         Log.w(TAG, "$name failed", e)
         null
+    }
+
+    /** Like [call] for a method that returns nothing: true when it ran without throwing. */
+    fun run(target: Any, name: String, vararg args: Pair<Class<*>, Any?>): Boolean = try {
+        target.javaClass.getMethod(name, *args.map { it.first }.toTypedArray())
+            .invoke(target, *args.map { it.second }.toTypedArray())
+        true
+    } catch (e: Exception) {
+        Log.w(TAG, "$name failed", e)
+        false
     }
 
     /** [className].[name](args), a static method. */
@@ -51,7 +60,6 @@ object Hidden {
 object StockSettings {
     const val PACKAGE = "com.android.settings"
     private val LAUNCHER = ComponentName(PACKAGE, "com.android.settings.Settings")
-    private val HOME = ComponentName(PACKAGE, "com.android.settings.homepage.SettingsHomepageActivity")
 
     fun hideLauncherEntry(context: Context) {
         try {
@@ -64,7 +72,4 @@ object StockSettings {
             Log.i("Settings", "stock Settings' icon stays: ${e.message}")
         }
     }
-
-    /** The stock app's own home page, for what isn't here yet. */
-    fun intent(): Intent = Intent(Intent.ACTION_MAIN).setComponent(HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 }

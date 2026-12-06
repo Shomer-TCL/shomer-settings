@@ -56,6 +56,7 @@ class SoundScreen : Screen("Sound & vibration") {
                 val max = audio.getStreamMaxVolume(stream)
                 val now = audio.getStreamVolume(stream)
                 add(Row(label, bar(now, max), adjust = { direction ->
+                    if (locked(android.os.UserManager.DISALLOW_ADJUST_VOLUME)) return@Row
                     runCatching { audio.setStreamVolume(stream, (now + direction).coerceIn(0, max), AudioManager.FLAG_PLAY_SOUND) }
                         .onFailure { say("Android didn't change it") }
                 }))
@@ -131,16 +132,19 @@ class DisplayScreen : Screen("Display") {
         val stayOn = context.globalInt(Settings.Global.STAY_ON_WHILE_PLUGGED_IN, 0) != 0
         return listOf(
             Row("Brightness", bar((brightness * 20 + 127) / 255, 20), adjust = { direction ->
+                if (locked(android.os.UserManager.DISALLOW_CONFIG_BRIGHTNESS)) return@Row
                 val next = (brightness + direction * 13).coerceIn(1, 255)
                 Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, next)
             }),
             Row("Adaptive brightness", onOff(auto), adjust = {
+                if (locked(android.os.UserManager.DISALLOW_CONFIG_BRIGHTNESS)) return@Row
                 Settings.System.putInt(
                     resolver, Settings.System.SCREEN_BRIGHTNESS_MODE,
                     if (auto) Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL else Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC,
                 )
             }),
             Row("Screen off after", Display.timeoutText(timeout), adjust = { direction ->
+                if (locked(android.os.UserManager.DISALLOW_CONFIG_SCREEN_TIMEOUT)) return@Row
                 val list = Display.TIMEOUTS
                 val at = list.indexOfFirst { it >= timeout }.let { if (it < 0) list.lastIndex else it }
                 Settings.System.putInt(resolver, Settings.System.SCREEN_OFF_TIMEOUT, list[(at + direction).coerceIn(0, list.lastIndex)])

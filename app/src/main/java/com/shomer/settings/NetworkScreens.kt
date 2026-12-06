@@ -33,7 +33,7 @@ object Network {
 
     fun setAirplane(context: Context, on: Boolean): Boolean {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
-        return Hidden.call(cm, "setAirplaneMode", Hidden.BOOLEAN to on) != null || airplane(context) == on
+        return Hidden.run(cm, "setAirplaneMode", Hidden.BOOLEAN to on) || airplane(context) == on
     }
 
     fun telephony(context: Context): TelephonyManager? = context.getSystemService(TelephonyManager::class.java)
@@ -47,7 +47,7 @@ object Network {
 
     fun setRoaming(context: Context, on: Boolean): Boolean {
         val tm = telephony(context) ?: return false
-        return Hidden.call(tm, "setDataRoamingEnabled", Hidden.BOOLEAN to on) != null
+        return Hidden.run(tm, "setDataRoamingEnabled", Hidden.BOOLEAN to on)
     }
 }
 
@@ -62,11 +62,14 @@ class NetworkScreen : Screen("Network & internet") {
         return listOf(
             Row("Wi-Fi", Network.wifiSummary(context)) { open(Screens.WIFI) },
             Row("Mobile network", listOfNotNull(operator.ifEmpty { null }, "data ${onOff(Network.dataOn(context))}").joinToString(" · ")) { open(Screens.MOBILE) },
+            Row("Hotspot & tethering", Hotspot.summary(context)) { open(Screens.HOTSPOT) },
+            Row("Data usage", DataUsage.summary(context)) { open(Screens.DATA_USAGE) },
             Row("Airplane mode", onOff(Network.airplane(context)), adjust = { toggleAirplane() }),
         )
     }
 
     private fun toggleAirplane() {
+        if (locked(android.os.UserManager.DISALLOW_AIRPLANE_MODE)) return
         if (!Network.setAirplane(context, !Network.airplane(context))) say("Android didn't change airplane mode")
     }
 }
@@ -77,14 +80,16 @@ class MobileScreen : Screen("Mobile network") {
 
     override fun rows(): List<Row> = listOf(
         Row("Mobile data", onOff(Network.dataOn(context)), adjust = {
+            if (locked(android.os.UserManager.DISALLOW_CONFIG_MOBILE_NETWORKS)) return@Row
             if (!Network.setData(context, !Network.dataOn(context))) say("Android didn't change mobile data")
         }),
         Row("Roaming", onOff(Network.roamingOn(context)), adjust = {
+            if (locked(android.os.UserManager.DISALLOW_CONFIG_MOBILE_NETWORKS, android.os.UserManager.DISALLOW_DATA_ROAMING)) return@Row
             if (!Network.setRoaming(context, !Network.roamingOn(context))) say("Android didn't change roaming")
         }),
-        Row("Access point names", "the operator's data settings") {
-            start(Intent(Settings.ACTION_APN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        },
+        Row("Data usage", DataUsage.summary(context)) { open(Screens.DATA_USAGE) },
+        Row("SIM cards", Sims.summary(context)) { open(Screens.SIMS) },
+        // No access point (APN) editor: a changed APN can route data around a filtering carrier.
     )
 }
 
@@ -166,6 +171,7 @@ class WifiScreen : Screen("Wi-Fi") {
         val wifi = Network.wifi(context)
         val on = wifi?.isWifiEnabled == true
         add(Row("Wi-Fi", onOff(on), adjust = {
+            if (locked(android.os.UserManager.DISALLOW_CONFIG_WIFI)) return@Row
             @Suppress("DEPRECATION")
             if (wifi?.setWifiEnabled(!on) != true) say("Android didn't switch Wi-Fi")
         }))
@@ -194,6 +200,7 @@ class WifiScreen : Screen("Wi-Fi") {
 
     private fun choose(network: WifiNetwork, connected: String?) {
         if (network.ssid == connected) return say("already connected")
+        if (locked(android.os.UserManager.DISALLOW_CONFIG_WIFI)) return
         val saved = network.saved
         if (saved != null) {
             @Suppress("DEPRECATION")

@@ -47,13 +47,7 @@ class ScreensTest {
 
     @Test
     fun `every page opens without breaking`() {
-        val names = listOf(
-            Screens.NETWORK, Screens.WIFI, Screens.MOBILE, Screens.BLUETOOTH, Screens.APPS,
-            Screens.NOTIFICATIONS, Screens.SOUND, Screens.DISPLAY, Screens.BATTERY, Screens.STORAGE, Screens.SECURITY,
-            Screens.LOCATION, Screens.ACCESSIBILITY, Screens.SYSTEM, Screens.LANGUAGES,
-            Screens.KEYBOARD, Screens.LAYOUTS, Screens.DATE_TIME, Screens.ZONES, Screens.RESET, Screens.ABOUT,
-            Screens.NIGHT_LIGHT,
-        )
+        val names = Screens.ALL - Screens.APP
         names.forEach { name ->
             val activity = launch(ScreenActivity.intentFor(context, name))
             assertFalse("$name broke", texts(activity).contains("This page didn't open"))
@@ -77,11 +71,47 @@ class ScreensTest {
     @Test
     fun `OK on a section opens its page, and Back closes a page`() {
         val activity = launch(Intent(context, ScreenActivity::class.java))
+        // OK and Back act when let go (the D-pad pattern), so each press is a down and an up.
         activity.onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        activity.onKeyUp(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
         val next = shadowOf(activity).nextStartedActivity
         assertEquals(Screens.NETWORK, next.getStringExtra(ScreenActivity.EXTRA_SCREEN))
         activity.onKeyDown(KeyEvent.KEYCODE_BACK, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+        activity.onKeyUp(KeyEvent.KEYCODE_BACK, KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
         assertTrue(activity.isFinishing)
+    }
+
+    @Test
+    fun `the new pages answer their android settings actions`() {
+        assertEquals(Screens.HOTSPOT to null, Screens.forIntent(Intent("android.settings.TETHER_SETTINGS")))
+        assertEquals(Screens.DND to null, Screens.forIntent(Intent("android.settings.ZEN_MODE_SETTINGS")))
+        assertEquals(Screens.DATA_USAGE to null, Screens.forIntent(Intent(Settings.ACTION_DATA_USAGE_SETTINGS)))
+        assertEquals(Screens.SIMS to null, Screens.forIntent(Intent("android.settings.SIM_SETTINGS")))
+        assertEquals(Screens.CALLS to null, Screens.forIntent(Intent("android.settings.CALL_SETTINGS")))
+        // Left out on purpose: these fall back to the main page, never a page that isn't here.
+        assertEquals(Screens.MAIN to null, Screens.forIntent(Intent("android.settings.VPN_SETTINGS")))
+        assertEquals(Screens.MAIN to null, Screens.forIntent(Intent("android.settings.APPLICATION_DEVELOPMENT_SETTINGS")))
+        assertEquals(Screens.MAIN to null, Screens.forIntent(Intent("android.settings.MANAGE_DEFAULT_APPS_SETTINGS")))
+    }
+
+    @Test
+    fun `search finds pages and every result is a real page`() {
+        assertEquals(Screens.HOTSPOT, SearchIndex.find("hotspot").first().page)
+        assertEquals(Screens.CALLS, SearchIndex.find("flip answer").first().page)
+        assertTrue(SearchIndex.find("").isEmpty())
+        assertTrue(SearchIndex.find("vpn").isEmpty())
+        SearchIndex.ENTRIES.forEach { assertTrue("${it.page} isn't a page", it.page in Screens.ALL) }
+    }
+
+    @Test
+    fun `the data month starts on its day, or that day last month`() {
+        val now = java.util.Calendar.getInstance().apply { set(2026, java.util.Calendar.DECEMBER, 6, 12, 0, 0) }
+        val start = java.util.Calendar.getInstance().apply { timeInMillis = DataUsage.cycleStart(10, now) }
+        assertEquals(java.util.Calendar.NOVEMBER, start.get(java.util.Calendar.MONTH))
+        assertEquals(10, start.get(java.util.Calendar.DAY_OF_MONTH))
+        val early = java.util.Calendar.getInstance().apply { timeInMillis = DataUsage.cycleStart(1, now) }
+        assertEquals(java.util.Calendar.DECEMBER, early.get(java.util.Calendar.MONTH))
+        assertEquals(0, early.get(java.util.Calendar.HOUR_OF_DAY))
     }
 
     @Test

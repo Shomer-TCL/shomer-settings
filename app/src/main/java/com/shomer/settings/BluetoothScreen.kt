@@ -70,7 +70,9 @@ class BluetoothScreen : Screen("Bluetooth") {
             return@buildList
         }
         val on = adapter.isEnabled
-        add(Row("Bluetooth", onOff(on), adjust = { switch(adapter, !on) }))
+        add(Row("Bluetooth", onOff(on), adjust = {
+            if (!locked(android.os.UserManager.DISALLOW_BLUETOOTH, android.os.UserManager.DISALLOW_CONFIG_BLUETOOTH)) switch(adapter, !on)
+        }))
         if (!on) return@buildList
         add(Row("Phone name", adapter.name.orEmpty()) { rename(adapter) })
         val paired = adapter.bondedDevices.orEmpty().sortedBy { it.name.orEmpty() }

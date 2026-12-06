@@ -23,21 +23,26 @@ class MainScreen : Screen("Settings") {
         return listOf(
             Row("Network & internet", wifi) { open(Screens.NETWORK) },
             Row("Bluetooth", bluetooth) { open(Screens.BLUETOOTH) },
+            Row("Calls", "flip to answer, recording, forwarding") { open(Screens.CALLS) },
             Row("Apps", "info, permissions, notifications") { open(Screens.APPS) },
-            Row("Notifications", "Do not disturb: ${onOff(Notifications.dndOn(context))}") { open(Screens.NOTIFICATIONS) },
+            Row("Notifications", "per app, lock screen") { open(Screens.NOTIFICATIONS) },
+            Row("Do not disturb", Dnd.summary(context)) { open(Screens.DND) },
             Row("Sound & vibration", Sound.summary(context)) { open(Screens.SOUND) },
+            Row("Keypad & flip", "key sounds, power key, the flip") { open(Screens.KEYPAD) },
             Row("Display", Display.summary(context)) { open(Screens.DISPLAY) },
             Row("Battery", battery?.let { "$it %" }.orEmpty()) { open(Screens.BATTERY) },
             Row("Storage", Storage.summary()) { open(Screens.STORAGE) },
             Row("Security", if (locked) "screen lock: PIN" else "screen lock: none") { open(Screens.SECURITY) },
             Row("Location", onOff(location)) { open(Screens.LOCATION) },
+            Row("Emergency", "numbers, alerts, medical info") { open(Screens.EMERGENCY) },
             Row("Accessibility", "text size, colors, animations") { open(Screens.ACCESSIBILITY) },
             Row("System", "languages, keyboard, date and time, reset") { open(Screens.SYSTEM) },
             Row("About phone", About.model()) { open(Screens.ABOUT) },
+            Row("Search settings", "find a setting by name") { open(Screens.SEARCH) },
         )
     }
-
-    override fun menu() = listOf("Android's own settings" to { start(StockSettings.intent()) })
+    // No link to Android's own Settings app here: it would reach pages left out on purpose
+    // (developer options, device admins, VPN, unknown sources).
 
 }
 

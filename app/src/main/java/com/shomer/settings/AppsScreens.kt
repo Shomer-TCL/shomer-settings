@@ -35,17 +35,19 @@ object Apps {
 
     fun setNotifications(packageName: String, uid: Int, on: Boolean): Boolean {
         val service = notificationService() ?: return false
-        return Hidden.call(service, "setNotificationsEnabledForPackage", String::class.java to packageName, Hidden.INT to uid, Hidden.BOOLEAN to on) != null
+        return Hidden.run(service, "setNotificationsEnabledForPackage", String::class.java to packageName, Hidden.INT to uid, Hidden.BOOLEAN to on)
     }
 
     private fun notificationService(): Any? = Hidden.callStatic("android.app.NotificationManager", "getService")
 
     fun forceStop(context: Context, packageName: String): Boolean {
+        if (Protect.app(context, packageName)) return false
         val am = context.getSystemService(ActivityManager::class.java) ?: return false
-        return Hidden.call(am, "forceStopPackage", String::class.java to packageName) != null
+        return Hidden.run(am, "forceStopPackage", String::class.java to packageName)
     }
 
     fun uninstall(context: Context, packageName: String) {
+        if (Protect.app(context, packageName)) return
         val intent = Intent(context, ScreenActivity::class.java)
         val pending = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
         context.packageManager.packageInstaller.uninstall(packageName, pending.intentSender)
@@ -53,31 +55,42 @@ object Apps {
 
     /** ActivityManager.clearApplicationUserData(package, observer): hidden; null observer. */
     fun clearData(context: Context, packageName: String): Boolean {
+        if (Protect.app(context, packageName)) return false
         val am = context.getSystemService(ActivityManager::class.java) ?: return false
         val observer = runCatching { Class.forName("android.content.pm.IPackageDataObserver") }.getOrNull() ?: return false
         return Hidden.call(am, "clearApplicationUserData", String::class.java to packageName, observer to null) as? Boolean == true
     }
 
+    /** PackageManager.deleteApplicationCacheFiles(package, observer): hidden; null observer. */
+    fun clearCache(context: Context, packageName: String): Boolean {
+        if (Protect.app(context, packageName)) return false
+        return try {
+            val observer = Class.forName("android.content.pm.IPackageDataObserver")
+            context.packageManager.javaClass.getMethod("deleteApplicationCacheFiles", String::class.java, observer)
+                .invoke(context.packageManager, packageName, null)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     fun size(info: ApplicationInfo): Long = runCatching { File(info.sourceDir).length() }.getOrDefault(0L)
 }
 
-/** Every app: OK opens one. The `*` menu shows or hides the system's own apps and leads to the
- *  default apps. */
+/** Every app: OK opens one. The options menu shows or hides the system's own apps. */
 class AppsScreen : Screen("Apps") {
     private var showSystem = false
     private var apps: List<AppItem> = emptyList()
 
     override fun subtitle() = "${apps.size} apps" + if (showSystem) ", system apps included" else ""
-    override fun hint() = "ok open · ←→ next letter · * menu"
 
     override fun onShow() {
         apps = Apps.list(context, showSystem)
     }
 
     override fun rows(): List<Row> = buildList {
-        add(Row("Permissions", "which apps may use the camera, location, contacts…") {
-            start(Intent("android.intent.action.MANAGE_PERMISSIONS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        })
+        // No link to Android's permission manager: from there anyone could take permissions away
+        // from the filter or the MDM. Each app's own page has its permissions (Protect guards those).
         add(header("All apps"))
         apps.forEach { app ->
             add(Row(app.label, listOfNotNull(app.packageName, if (!app.enabled) "turned off" else null).joinToString(" · ")) {
@@ -121,6 +134,12 @@ class AppScreen(private val packageName: String) : Screen("App") {
             add(Row("Notifications", onOff(notifications), adjust = {
                 if (!Apps.setNotifications(packageName, info.uid, !notifications)) say("Android didn't change it")
             }))
+            if (Protect.app(context, packageName)) {
+                // The filter, the management, the store, the launcher and every system app stay as they are:
+                // no stop, uninstall, clearing or permission changes.
+                add(Row("Protected", "part of the phone"))
+                return@buildList
+            }
             add(Row("Permissions", "what it may use") {
                 start(
                     Intent("android.intent.action.MANAGE_APP_PERMISSIONS")
@@ -128,29 +147,23 @@ class AppScreen(private val packageName: String) : Screen("App") {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
             })
-            add(Row("Force stop", if (armed == STOP) "OK again to stop it" else "if it misbehaves") { confirm(STOP) { if (Apps.forceStop(context, packageName)) say("stopped") else say("Android didn't stop it") } })
-            if (system) {
-                val enabled = info.enabled
-                add(Row(if (enabled) "Turn off" else "Turn on", if (armed == TOGGLE) "OK again to confirm" else "a system app can't be uninstalled") {
-                    confirm(TOGGLE) {
-                        pm.setApplicationEnabledSetting(
-                            packageName,
-                            if (enabled) PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER else PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
-                            0,
-                        )
-                    }
-                })
-            } else {
+            add(Row("Force stop", if (armed == STOP) "OK again to stop it" else "if it misbehaves") { confirm(STOP) { if (Apps.forceStop(context, packageName)) say("Stopped.") else say("Android didn't stop it.") } })
+            if (!Protect.blocked(context, android.os.UserManager.DISALLOW_UNINSTALL_APPS) && !Protect.blocked(context, android.os.UserManager.DISALLOW_APPS_CONTROL)) {
                 add(Row("Uninstall", if (armed == UNINSTALL) "OK again to uninstall $label" else "") {
                     confirm(UNINSTALL) {
                         Apps.uninstall(context, packageName)
-                        say("uninstalling…")
+                        say("Uninstalling…")
                     }
                 })
             }
-            add(Row("Clear data", if (armed == CLEAR) "OK again: its settings, accounts and files go" else "start the app over, as if just installed") {
-                confirm(CLEAR) { if (Apps.clearData(context, packageName)) say("cleared") else say("Android didn't clear it") }
-            })
+            if (!Protect.blocked(context, android.os.UserManager.DISALLOW_APPS_CONTROL)) {
+                add(Row("Clear cache", "temporary files only") {
+                    if (Apps.clearCache(context, packageName)) say("Cache cleared.") else say("Android didn't clear it.")
+                })
+                add(Row("Clear data", if (armed == CLEAR) "OK again: its settings and files go" else "start the app over, as if just installed") {
+                    confirm(CLEAR) { if (Apps.clearData(context, packageName)) say("Cleared.") else say("Android didn't clear it.") }
+                })
+            }
         }
     }
 
@@ -164,8 +177,6 @@ class AppScreen(private val packageName: String) : Screen("App") {
         }
     }
 
-    override fun hint() = if (armed != null) "ok again to confirm · any other key cancels" else super.hint()
-
     override fun back(): Boolean {
         if (armed == null) return false
         armed = null
@@ -174,7 +185,6 @@ class AppScreen(private val packageName: String) : Screen("App") {
 
     private companion object {
         const val STOP = "stop"
-        const val TOGGLE = "toggle"
         const val UNINSTALL = "uninstall"
         const val CLEAR = "clear"
     }
@@ -190,7 +200,7 @@ object Notifications {
     /** NotificationManager.setZenMode(mode, conditionId, reason): hidden. 0 off, 1 priority only. */
     fun setDnd(context: Context, on: Boolean): Boolean {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
-        return Hidden.call(nm, "setZenMode", Hidden.INT to (if (on) 1 else 0), android.net.Uri::class.java to null, String::class.java to "Settings") != null
+        return Hidden.run(nm, "setZenMode", Hidden.INT to (if (on) 1 else 0), android.net.Uri::class.java to null, String::class.java to "Settings")
     }
 }
 
@@ -200,9 +210,9 @@ class NotificationsScreen : Screen("Notifications") {
         val onLock = context.secureInt("lock_screen_show_notifications", 1) == 1
         val private = context.secureInt("lock_screen_allow_private_notifications", 1) == 1
         return listOf(
-            Row("Do not disturb", if (dnd) "on: only calls and messages from starred contacts" else "off", adjust = {
+            Row("Do not disturb", Dnd.summary(context), adjust = {
                 if (!Notifications.setDnd(context, !dnd)) say("Android didn't change it")
-            }),
+            }) { open(Screens.DND) },
             Row("On the lock screen", onOff(onLock), adjust = {
                 Settings.Secure.putInt(context.contentResolver, "lock_screen_show_notifications", if (onLock) 0 else 1)
             }),

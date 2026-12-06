@@ -62,7 +62,7 @@ class LanguagesScreen : Screen("Languages") {
     override fun rows() = locales.map { locale ->
         val current = locale.toLanguageTag() == Languages.current().toLanguageTag()
         Row(Languages.name(locale), locale.getDisplayName(Locale.ENGLISH), marked = current) {
-            if (!current && !Languages.set(locale)) say("Android didn't change the language")
+            if (!current && !locked(android.os.UserManager.DISALLOW_CONFIG_LOCALE) && !Languages.set(locale)) say("Android didn't change the language")
         }
     }
 
@@ -230,9 +230,9 @@ class DateTimeScreen : Screen("Date and time") {
         val auto = context.globalInt(Settings.Global.AUTO_TIME, 1) == 1
         val autoZone = context.globalInt(Settings.Global.AUTO_TIME_ZONE, 1) == 1
         val clock24 = Settings.System.getString(resolver, Settings.System.TIME_12_24) != "12"
-        add(Row("Automatic date and time", onOff(auto), adjust = { Settings.Global.putInt(resolver, Settings.Global.AUTO_TIME, if (auto) 0 else 1) }))
-        add(Row("Automatic time zone", onOff(autoZone), adjust = { Settings.Global.putInt(resolver, Settings.Global.AUTO_TIME_ZONE, if (autoZone) 0 else 1) }))
-        add(Row("Time zone", DateTime.zoneLabel(TimeZone.getDefault().id)) { open(Screens.ZONES) })
+        add(Row("Automatic date and time", onOff(auto), adjust = { if (!locked(android.os.UserManager.DISALLOW_CONFIG_DATE_TIME)) Settings.Global.putInt(resolver, Settings.Global.AUTO_TIME, if (auto) 0 else 1) }))
+        add(Row("Automatic time zone", onOff(autoZone), adjust = { if (!locked(android.os.UserManager.DISALLOW_CONFIG_DATE_TIME)) Settings.Global.putInt(resolver, Settings.Global.AUTO_TIME_ZONE, if (autoZone) 0 else 1) }))
+        add(Row("Time zone", DateTime.zoneLabel(TimeZone.getDefault().id)) { if (!locked(android.os.UserManager.DISALLOW_CONFIG_DATE_TIME)) open(Screens.ZONES) })
         add(Row("24-hour clock", onOff(clock24), adjust = { Settings.System.putString(resolver, Settings.System.TIME_12_24, if (clock24) "12" else "24") }))
         if (!auto) {
             add(header("By hand: ←→ change"))
@@ -242,7 +242,7 @@ class DateTimeScreen : Screen("Date and time") {
         }
     }
 
-    private fun shift(by: Long) = DateTime.setTime(context, System.currentTimeMillis() + by)
+    private fun shift(by: Long) = if (locked(android.os.UserManager.DISALLOW_CONFIG_DATE_TIME)) Unit else DateTime.setTime(context, System.currentTimeMillis() + by)
 
     private companion object {
         const val MINUTE = 60_000L
@@ -280,7 +280,10 @@ class ResetScreen : Screen("Reset") {
     override fun subtitle() = "erases every app, account, message and photo on the phone"
     override fun hint() = if (presses > 0) "ok ${3 - presses} more to erase · ‹ cancels" else super.hint()
 
-    override fun rows() = listOf(
+    override fun rows() = if (Protect.managed(context) || Protect.blocked(context, android.os.UserManager.DISALLOW_FACTORY_RESET)) {
+        // Erasing would take the phone's management (MDM) off with everything else.
+        listOf(Row("Erasing is turned off", "this phone is managed; ask whoever manages it"))
+    } else listOf(
         Row(
             "Erase everything",
             when (presses) {

@@ -16,15 +16,15 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import life.furrer.nine.core.ui.Dimens
-import life.furrer.nine.core.ui.HintBar
-import life.furrer.nine.core.ui.MenuItem
-import life.furrer.nine.core.ui.MenuSheet
-import life.furrer.nine.core.ui.NineActivity
-import life.furrer.nine.core.ui.Palette
+import android.app.Activity
+import com.shomer.settings.ui.Keys
+import com.shomer.settings.ui.Look
+import com.shomer.settings.ui.Qr
+import com.shomer.settings.ui.Sheet
+import com.shomer.settings.ui.SheetItem
+import com.shomer.settings.ui.SoftBar
 import life.furrer.nine.core.ui.RowBinder
 import life.furrer.nine.core.ui.RowListView
-import life.furrer.nine.core.ui.dp
 import life.furrer.nine.core.ui.relaunch
 
 /**
@@ -33,7 +33,7 @@ import life.furrer.nine.core.ui.relaunch
  * [EXTRA_SCREEN] (and [EXTRA_ARG]), or, for an `android.settings.*` intent from another app or
  * the system, from [Screens.forIntent].
  */
-open class ScreenActivity : NineActivity(), ScreenHost {
+open class ScreenActivity : Activity(), ScreenHost {
 
     protected lateinit var screen: Screen
     private var rows: List<Row> = emptyList()
@@ -45,8 +45,13 @@ open class ScreenActivity : NineActivity(), ScreenHost {
     private lateinit var subtitle: TextView
     private lateinit var rowListView: RowListView
     private lateinit var input: EditText
-    private lateinit var hintBar: HintBar
-    private lateinit var menuSheet: MenuSheet
+    private lateinit var softBar: SoftBar
+    private lateinit var menuSheet: Sheet
+    private lateinit var messageView: TextView
+    private lateinit var codeView: android.widget.ImageView
+    /** The soft key or OK pressed down here (tracked, xp3-style, so it acts on release and a
+     *  hold can do something else); null when the down went to something else. */
+    private var pressed: Int? = null
 
     override val context: Context get() = this
 
@@ -54,7 +59,7 @@ open class ScreenActivity : NineActivity(), ScreenHost {
         override fun rowCount() = rows.size
         override fun createRowView(context: Context): View = TwoLineRowView(context)
         override fun bind(view: View, index: Int, selected: Boolean) = (view as TwoLineRowView).bind(rows[index], selected)
-        override fun rowHeight(index: Int) = if (rows[index].header) HEADER_ROW_DP else TWO_LINE_ROW_DP
+        override fun rowHeight(index: Int) = rowHeightDp(this@ScreenActivity, rows[index].header, rows[index].meta.isNotEmpty() && rows[index].meta != "on" && rows[index].meta != "off")
         override fun isSelectable(index: Int) = !rows[index].header
     }
 
@@ -64,27 +69,34 @@ open class ScreenActivity : NineActivity(), ScreenHost {
         val (name, arg) = pageFor(intent)
         screen = Screens.create(name, arg).also { it.host = this }
 
+        window.statusBarColor = Look.BG
+        window.navigationBarColor = Look.BG
+        val side = Look.px(this, 10)
         title = TextView(this).apply {
-            textSize = 20f
-            setTextColor(Palette.WHITE)
+            Look.text(this, 15f, Look.TX, 600)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(dp(Dimens.SIDE_PADDING_DP), dp(12), dp(Dimens.SIDE_PADDING_DP), 0)
+            setPadding(side, Look.px(this@ScreenActivity, 8), side, 0)
         }
         subtitle = TextView(this).apply {
-            textSize = 12f
+            Look.text(this, 10.5f, Look.DIM)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            setTextColor(Palette.GRAY_MUTED)
-            setPadding(dp(Dimens.SIDE_PADDING_DP), dp(2), dp(Dimens.SIDE_PADDING_DP), dp(8))
+            setPadding(side, Look.px(this@ScreenActivity, 2), side, Look.px(this@ScreenActivity, 5))
         }
         rowListView = RowListView(this).apply { setBinder(binder) }
+        messageView = TextView(this).apply {
+            Look.text(this, 11f, Look.TX, 500)
+            background = Look.round(Look.CARD2, 7f, this@ScreenActivity, Look.LINE, 1f)
+            setPadding(side, Look.px(this@ScreenActivity, 5), side, Look.px(this@ScreenActivity, 5))
+            maxLines = 3
+            visibility = View.GONE
+        }
         input = EditText(this).apply {
-            textSize = 18f
-            setTextColor(Color.WHITE)
-            setHintTextColor(Palette.GRAY_FAINT)
-            setBackgroundColor(Palette.BLACK)
-            setPadding(dp(Dimens.SIDE_PADDING_DP), dp(8), dp(Dimens.SIDE_PADDING_DP), dp(8))
+            Look.text(this, 14f, Look.TX)
+            setHintTextColor(Look.HINT)
+            background = Look.card(this@ScreenActivity, true, 7f)
+            setPadding(side, Look.px(this@ScreenActivity, 7), side, Look.px(this@ScreenActivity, 7))
             imeOptions = EditorInfo.IME_ACTION_DONE
             isSingleLine = true
             visibility = View.GONE
@@ -93,20 +105,27 @@ open class ScreenActivity : NineActivity(), ScreenHost {
             isFocusable = false
             setOnEditorActionListener { _, _, _ -> submit(); true }
         }
-        hintBar = HintBar(this)
-        menuSheet = MenuSheet(this)
+        codeView = android.widget.ImageView(this).apply {
+            visibility = View.GONE
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        }
+        softBar = SoftBar(this)
+        menuSheet = Sheet(this)
+        val margin = Look.px(this, 6)
         setContentView(
             FrameLayout(this).apply {
-                setBackgroundColor(Palette.BLACK)
+                setBackgroundColor(Look.BG)
                 importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
                 addView(
                     LinearLayout(this@ScreenActivity).apply {
                         orientation = LinearLayout.VERTICAL
                         addView(title)
                         addView(subtitle)
+                        addView(codeView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Look.px(this@ScreenActivity, 150)))
                         addView(rowListView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-                        addView(input)
-                        addView(hintBar)
+                        addView(messageView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(margin, margin / 2, margin, margin / 2) })
+                        addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(margin, margin / 2, margin, margin / 2) })
+                        addView(softBar, softBar.layoutParams())
                     },
                     FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
                 )
@@ -162,7 +181,22 @@ open class ScreenActivity : NineActivity(), ScreenHost {
         val sub = runCatching { screen.subtitle() }.getOrDefault("")
         subtitle.text = sub
         subtitle.visibility = if (sub.isEmpty()) View.GONE else View.VISIBLE
-        hintBar.setText(message ?: if (field != null) "type · ok done · ‹ on an empty field: cancel" else screen.hint())
+        messageView.text = message.orEmpty()
+        messageView.visibility = if (message.isNullOrEmpty()) View.GONE else View.VISIBLE
+        when {
+            menuSheet.isShowing -> softBar.set("", "Select", "Close")
+            field != null -> softBar.set("", "Done", if (input.text.isEmpty()) "Cancel" else "Delete")
+            else -> {
+                val row = rows.getOrNull(rowListView.selectedIndex)
+                val ok = when {
+                    row == null || row.header -> ""
+                    row.ok != null -> "Select"
+                    row.adjust != null -> "Change"
+                    else -> ""
+                }
+                softBar.set("Options", ok, "Back")
+            }
+        }
     }
 
     override fun say(text: String) {
@@ -188,7 +222,8 @@ open class ScreenActivity : NineActivity(), ScreenHost {
     }
 
     override fun choose(question: String, choices: List<Pair<String, () -> Unit>>) {
-        menuSheet.show(choices.map { (label, action) -> MenuItem(label) { safely(label) { action() }; refresh() } }, question)
+        menuSheet.show(choices.map { (label, action) -> SheetItem(label) { safely(label) { action() }; refresh() } }, question)
+        render()
     }
 
     @Deprecated("Deprecated in Java")
@@ -241,16 +276,37 @@ open class ScreenActivity : NineActivity(), ScreenHost {
 
     override fun close() = finish()
 
+    private var code: String? = null
+
+    override fun showCode(text: String?) {
+        if (text == code) return
+        code = text
+        val bitmap = text?.let { Qr.bitmap(it, Look.px(this, 150)) }
+        codeView.setImageBitmap(bitmap)
+        codeView.visibility = if (bitmap == null) View.GONE else View.VISIBLE
+    }
+
     // ── Keys ────────────────────────────────────────────────────────────────────────────────
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (menuSheet.intercept(event)) {
+            if (event.action == KeyEvent.ACTION_UP) render()
+            return true
+        }
         if (field != null && event.action == KeyEvent.ACTION_DOWN) {
-            when (event.keyCode) {
-                KeyEvent.KEYCODE_BACK -> if (input.text.isEmpty()) {
+            when {
+                event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == Keys.SOFT_RIGHT -> if (input.text.isEmpty()) {
                     cancelField()
                     return true
+                } else if (event.keyCode == Keys.SOFT_RIGHT) {
+                    // The right soft key deletes a letter, as the phone's own fields do.
+                    val t = input.text
+                    val at = input.selectionStart.coerceAtLeast(1)
+                    t.delete(at - 1, at)
+                    render()
+                    return true
                 }
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                Keys.isOk(event.keyCode) -> {
                     submit()
                     return true
                 }
@@ -263,13 +319,22 @@ open class ScreenActivity : NineActivity(), ScreenHost {
         handleKeyDown(keyCode, event)
     } catch (e: Exception) {
         Log.w(TAG, "${screen.title}: a key failed", e)
-        say("that didn't work")
+        say("That didn't work.")
         true
     }
 
+    /** OK, the soft keys and Back act when they are let go (the xp3 D-pad pattern): the down is
+     *  tracked, so a long hold can be told apart and the key-up of a key that opened this page
+     *  never acts here. The arrows act on the down and repeat while held. */
     private fun handleKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (field != null) return super.onKeyDown(keyCode, event)
-        if (menuSheet.handleKeyDown(keyCode, event)) return true
+        if (Keys.isOk(keyCode) || Keys.isMenu(keyCode) || Keys.isBack(keyCode)) {
+            if (event.repeatCount == 0) {
+                event.startTracking()
+                pressed = keyCode
+            }
+            return true
+        }
         message = null
         val index = rowListView.selectedIndex
         val row = rows.getOrNull(index)
@@ -277,27 +342,63 @@ open class ScreenActivity : NineActivity(), ScreenHost {
             KeyEvent.KEYCODE_DPAD_UP -> rowListView.moveSelection(-1)
             KeyEvent.KEYCODE_DPAD_DOWN -> rowListView.moveSelection(1)
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                message = null
                 val direction = if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
                 val adjust = row?.adjust
                 if (adjust != null) adjust(direction) else screen.jump(index, direction)?.let(rowListView::setSelectedIndex)
             }
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                val ok = row?.ok
-                val adjust = row?.adjust
-                if (ok != null) ok() else adjust?.invoke(1)
+            in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 -> {
+                // A number picks that row of the page (headers not counted), the way the launcher's lists do.
+                val n = keyCode - KeyEvent.KEYCODE_1
+                val target = rows.indices.filter { !rows[it].header }.getOrNull(n) ?: return true
+                rowListView.setSelectedIndex(target)
             }
-            KeyEvent.KEYCODE_BACK -> if (!screen.back()) finish()
-            KeyEvent.KEYCODE_STAR, KeyEvent.KEYCODE_MENU -> openMenu()
             else -> return super.onKeyDown(keyCode, event)
         }
         if (!isFinishing) refresh()
         return true
     }
 
+    override fun onKeyLongPress(keyCode: Int, event: KeyEvent): Boolean {
+        if (pressed == keyCode && Keys.isBack(keyCode)) {
+            // Holding Back leaves Settings for the home screen.
+            pressed = null
+            finishAffinity()
+            return true
+        }
+        return super.onKeyLongPress(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (pressed != keyCode) return super.onKeyUp(keyCode, event)
+        pressed = null
+        if (event.isCanceled) return true
+        try {
+            message = null
+            val row = rows.getOrNull(rowListView.selectedIndex)
+            when {
+                Keys.isOk(keyCode) -> {
+                    val ok = row?.ok
+                    val adjust = row?.adjust
+                    if (ok != null) ok() else adjust?.invoke(1)
+                }
+                Keys.isMenu(keyCode) -> openMenu()
+                Keys.isBack(keyCode) -> if (!screen.back()) finish()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "${screen.title}: a key failed", e)
+            say("That didn't work.")
+        }
+        if (!isFinishing) refresh()
+        return true
+    }
+
     private fun openMenu() {
-        val items = screen.menu().map { (label, action) -> MenuItem(label) { safely(label) { action() }; refresh() } }.toMutableList()
-        if (screen !is MainScreen) items += MenuItem("All settings") { open(Screens.MAIN) }
-        menuSheet.show(items)
+        val items = screen.menu().map { (label, action) -> SheetItem(label) { safely(label) { action() }; refresh() } }.toMutableList()
+        if (screen !is MainScreen) items += SheetItem("All settings") { open(Screens.MAIN) }
+        items += SheetItem("Search settings") { open(Screens.SEARCH) }
+        menuSheet.show(items, "Options")
+        render()
     }
 
     private inline fun safely(what: String, block: () -> Unit) {
