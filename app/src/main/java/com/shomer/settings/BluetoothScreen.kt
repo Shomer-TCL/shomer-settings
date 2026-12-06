@@ -45,7 +45,12 @@ class BluetoothScreen : Screen("Bluetooth") {
                 addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
                 addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
             }
-            context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            // System Bluetooth broadcasts; the 3-argument form exists only from Android 13.
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                context.registerReceiver(receiver, filter)
+            }
             listening = true
         }
     }
@@ -103,9 +108,15 @@ class BluetoothScreen : Screen("Bluetooth") {
     private fun isConnected(device: BluetoothDevice) = Hidden.call(device, "isConnected") as? Boolean == true
 
     private fun connect(device: BluetoothDevice) {
-        // BluetoothAdapter.connectAllEnabledProfiles(device): @SystemApi.
+        // Android 12+: BluetoothAdapter.connectAllEnabledProfiles(device) (@SystemApi).
+        // Android 11: the hidden BluetoothDevice.connect() does the same job.
         val adapter = adapter() ?: return
-        if (Hidden.call(adapter, "connectAllEnabledProfiles", BluetoothDevice::class.java to device) == null) {
+        val result = if (android.os.Build.VERSION.SDK_INT >= 31) {
+            Hidden.call(adapter, "connectAllEnabledProfiles", BluetoothDevice::class.java to device)
+        } else {
+            Hidden.call(device, "connect")
+        }
+        if (result == null || result == false) {
             say("Android didn't connect ${device.name ?: device.address}")
         } else {
             say("connecting…")

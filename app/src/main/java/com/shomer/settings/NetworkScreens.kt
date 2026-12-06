@@ -111,7 +111,12 @@ class WifiScreen : Screen("Wi-Fi") {
                 addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION)
                 addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
             }
-            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            // Wi-Fi broadcasts come from the system; the 3-argument form exists only from Android 13.
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                context.registerReceiver(receiver, filter)
+            }
             listening = true
         }
         @Suppress("DEPRECATION")
