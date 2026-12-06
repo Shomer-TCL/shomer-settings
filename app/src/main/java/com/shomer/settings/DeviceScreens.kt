@@ -1,4 +1,4 @@
-package io.github.ninetailsflip.settings
+package com.shomer.settings
 
 import android.app.UiModeManager
 import android.content.Context
@@ -164,10 +164,6 @@ class DisplayScreen : Screen("Display") {
                 // 7: AC, USB and wireless.
                 Settings.Global.putInt(resolver, Settings.Global.STAY_ON_WHILE_PLUGGED_IN, if (stayOn) 0 else 7)
             }),
-        ) + listOfNotNull(
-            OuterScreen.read(context)?.let { s ->
-                Row("Outer screen", if (OuterScreen.flag(s, "enabled")) "on · clock, calls, notifications, music" else "off") { open(Screens.OUTER) }
-            },
         )
     }
 }

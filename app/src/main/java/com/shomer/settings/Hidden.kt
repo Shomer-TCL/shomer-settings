@@ -1,4 +1,4 @@
-package io.github.ninetailsflip.settings
+package com.shomer.settings
 
 import android.content.ComponentName
 import android.content.Context

@@ -2,9 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Settings is signed with the platform key and installed as a privileged app (the thor2
-         image: android_vendor_thor2's apps/), so it holds what it declares below; the privileged
-         ones are also in the image's privapp-permissions-nine-settings.xml. -->
+    <!-- Shomer Settings is signed with the platform key and installed as a privileged app in the
+         Shomer image, so it holds what it declares below; the privileged ones are also listed in
+         the image's privapp-permissions-com.shomer.settings.xml (docs/ROM-INTEGRATION.md).
+         No INTERNET, no installing, no accounts, no VPN, no device admin. -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
@@ -19,9 +20,11 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.NETWORK_SETTINGS" />
     <uses-permission android:name="android.permission.NETWORK_AIRPLANE_MODE" />
-    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+    <!-- Android 11 Bluetooth: BLUETOOTH, BLUETOOTH_ADMIN and BLUETOOTH_PRIVILEGED (pairing without a prompt). -->
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
     <uses-permission android:name="android.permission.BLUETOOTH_PRIVILEGED" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.READ_PHONE_NUMBERS" />
     <uses-permission android:name="android.permission.READ_PRIVILEGED_PHONE_STATE" />
@@ -39,36 +42,10 @@
     <uses-permission android:name="android.permission.CLEAR_APP_USER_DATA" />
     <uses-permission android:name="android.permission.DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.CHANGE_COMPONENT_ENABLED_STATE" />
-    <uses-permission android:name="android.permission.MANAGE_ROLE_HOLDERS" />
     <uses-permission android:name="android.permission.GRANT_RUNTIME_PERMISSIONS" />
     <uses-permission android:name="android.permission.MASTER_CLEAR" />
-    <uses-permission android:name="android.permission.GET_ACCOUNTS" />
-    <uses-permission android:name="android.permission.GET_ACCOUNTS_PRIVILEGED" />
-    <uses-permission android:name="android.permission.READ_SYNC_SETTINGS" />
-    <uses-permission android:name="android.permission.WRITE_SYNC_SETTINGS" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
-    <!-- The shade: its own notification access, and the music's media session. -->
-    <uses-permission android:name="android.permission.MANAGE_NOTIFICATION_LISTENERS" />
-    <uses-permission android:name="android.permission.MEDIA_CONTENT_CONTROL" />
 
-    <!-- The status bar: its window over SystemUI's, and SystemUI's own icons off meanwhile. -->
-    <uses-permission android:name="android.permission.STATUS_BAR_SERVICE" />
-    <uses-permission android:name="android.permission.STATUS_BAR" />
-
-    <!-- The Nine look for stock Android's leftovers: Lineage's pure black (SystemLook). -->
-    <uses-permission android:name="lineageos.permission.WRITE_SECURE_SETTINGS" />
-
-    <!-- Updates: every Nine app's latest release from GitHub (nine-core's NineUpdates), installed
-         without asking with INSTALL_PACKAGES (a privileged app in the image). Without it, Android
-         asks the user to confirm each install, and its installer aborts that confirmation for
-         an installer it doesn't trust that doesn't declare REQUEST_INSTALL_PACKAGES. The daily
-         check is a persisted job, and its notifications need POST_NOTIFICATIONS (granted by
-         OwnPermissions). Settings itself is part of the image and updates with it, never here. -->
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.INSTALL_PACKAGES" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".SettingsApp"
@@ -119,14 +96,12 @@
                 <action android:name="android.settings.LOCK_SCREEN_SETTINGS" />
                 <action android:name="android.settings.PRIVACY_SETTINGS" />
                 <action android:name="android.settings.LOCATION_SOURCE_SETTINGS" />
-                <action android:name="android.settings.SYNC_SETTINGS" />
                 <action android:name="android.settings.ACCESSIBILITY_SETTINGS" />
                 <action android:name="android.settings.LOCALE_SETTINGS" />
                 <action android:name="android.settings.LANGUAGE_SETTINGS" />
                 <action android:name="android.settings.INPUT_METHOD_SETTINGS" />
                 <action android:name="android.settings.HARD_KEYBOARD_SETTINGS" />
                 <action android:name="android.settings.DATE_SETTINGS" />
-                <action android:name="android.settings.APPLICATION_DEVELOPMENT_SETTINGS" />
                 <action android:name="android.settings.DEVICE_INFO_SETTINGS" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
@@ -137,48 +112,5 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".LookActivity"
-            android:exported="false" />
-
-        <!-- The notification shade and quick settings. The system starts it in place of SystemUI's
-             panel (android_vendor_thor2's patch 0010, ro.config.thor2_shade), as system_server,
-             so it needn't be exported. A panel of its own: its own task, never in Recents. -->
-        <activity
-            android:name=".ShadeActivity"
-            android:exported="false"
-            android:launchMode="singleTask"
-            android:taskAffinity="io.github.ninetailsflip.settings.shade"
-            android:excludeFromRecents="true"
-            android:windowSoftInputMode="stateAlwaysHidden"
-            android:configChanges="keyboardHidden|orientation|screenSize" />
-
-        <!-- The status bar. The system binds it from boot, before the first unlock too
-             (android_vendor_thor2's patch 0011, ro.config.thor2_statusbar); nobody else may. -->
-        <service
-            android:name=".StatusBarService"
-            android:exported="true"
-            android:directBootAware="true"
-            android:permission="android.permission.STATUS_BAR_SERVICE" />
-
-        <service
-            android:name=".ShadeListener"
-            android:exported="true"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
-
-        <!-- The Nine apps' daily update check (Settings → Updates). -->
-        <service
-            android:name=".UpdateJobService"
-            android:exported="false"
-            android:permission="android.permission.BIND_JOB_SERVICE" />
-
-        <!-- nine-core's old per-app updater: Settings updates every app from Updates instead. -->
-        <activity
-            android:name="io.github.ninetailsflip.update.UpdateActivity"
-            tools:node="remove" />
     </application>
 </manifest>

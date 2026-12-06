@@ -1,4 +1,4 @@
-package io.github.ninetailsflip.settings
+package com.shomer.settings
 
 import android.provider.Settings
 import org.junit.Assert.assertEquals

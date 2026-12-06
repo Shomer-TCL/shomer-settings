@@ -1,4 +1,4 @@
-package io.github.ninetailsflip.settings
+package com.shomer.settings
 
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice

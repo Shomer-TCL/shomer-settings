@@ -14,13 +14,10 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "settings9"
+rootProject.name = "shomer-settings"
 
-// The Nine suite's core, and :update for SetupChoices (the look every Nine app shares), from the
-// nine-core submodule (git clone --recursive, or git submodule update --init).
+// nine-core (vendored, GPL-3.0-or-later): the Nine suite's shared UI pieces.
 include(":core")
 project(":core").projectDir = file("nine-core/core")
-include(":update")
-project(":update").projectDir = file("nine-core/update")
 
 include(":app")

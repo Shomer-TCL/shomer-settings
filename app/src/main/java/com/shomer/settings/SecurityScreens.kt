@@ -1,6 +1,5 @@
-package io.github.ninetailsflip.settings
+package com.shomer.settings
 
-import android.accounts.AccountManager
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
@@ -64,9 +63,6 @@ class SecurityScreen : Screen("Security") {
             add(Row("Show passwords", if (showPasswords) "each letter briefly as typed" else "never", adjust = {
                 Settings.System.putInt(context.contentResolver, Settings.System.TEXT_SHOW_PASSWORD, if (showPasswords) 0 else 1)
             }))
-            add(Row("Install unknown apps", "which apps may install others") {
-                start(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            })
         }
     }
 
@@ -116,46 +112,6 @@ class LocationScreen : Screen("Location") {
                 )
             },
         )
-    }
-}
-
-// ── Accounts ────────────────────────────────────────────────────────────────────────────────
-
-object Accounts {
-    fun summary(context: Context): String {
-        val count = runCatching { AccountManager.get(context).accounts.size }.getOrDefault(0)
-        return if (count == 0) "none" else "$count"
-    }
-}
-
-/** The phone's accounts, and adding one: the account's own app asks for what it needs. */
-class AccountsScreen : Screen("Accounts") {
-    override fun rows(): List<Row> {
-        val am = AccountManager.get(context)
-        val pm = context.packageManager
-        val types = am.authenticatorTypes.associateBy { it.type }
-        fun typeLabel(type: String) = types[type]?.let { runCatching { pm.getResourcesForApplication(it.packageName).getString(it.labelId) }.getOrNull() } ?: type
-        return buildList {
-            val accounts = am.accounts
-            add(header("On this phone"))
-            if (accounts.isEmpty()) add(Row("No accounts"))
-            accounts.forEach { account -> add(Row(account.name, typeLabel(account.type))) }
-            add(header("Add an account"))
-            if (types.isEmpty()) add(Row("No app here offers accounts"))
-            types.values.forEach { type ->
-                add(Row(typeLabel(type.type), type.packageName) {
-                    am.addAccount(type.type, null, null, null, null, { future ->
-                        val intent = runCatching { future.result.getParcelable<Intent>(AccountManager.KEY_INTENT) }.getOrNull()
-                        if (intent != null) start(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }, null)
-                })
-            }
-            val sync = runCatching { android.content.ContentResolver.getMasterSyncAutomatically() }.getOrDefault(true)
-            add(header("Sync"))
-            add(Row("Sync data automatically", onOff(sync), adjust = {
-                android.content.ContentResolver.setMasterSyncAutomatically(!sync)
-            }))
-        }
     }
 }
 

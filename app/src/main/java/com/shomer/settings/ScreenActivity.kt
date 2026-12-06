@@ -1,4 +1,4 @@
-package io.github.ninetailsflip.settings
+package com.shomer.settings
 
 import android.content.ComponentName
 import android.content.Context
@@ -16,7 +16,6 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import life.furrer.nine.core.settings.openNineSettings
 import life.furrer.nine.core.ui.Dimens
 import life.furrer.nine.core.ui.HintBar
 import life.furrer.nine.core.ui.MenuItem
@@ -298,7 +297,6 @@ open class ScreenActivity : NineActivity(), ScreenHost {
     private fun openMenu() {
         val items = screen.menu().map { (label, action) -> MenuItem(label) { safely(label) { action() }; refresh() } }.toMutableList()
         if (screen !is MainScreen) items += MenuItem("All settings") { open(Screens.MAIN) }
-        items += MenuItem("Settings' look") { openNineSettings() }
         menuSheet.show(items)
     }
 
@@ -317,10 +315,10 @@ open class ScreenActivity : NineActivity(), ScreenHost {
 
     companion object {
         private const val TAG = "Settings"
-        const val EXTRA_SCREEN = "io.github.ninetailsflip.settings.SCREEN"
-        const val EXTRA_ARG = "io.github.ninetailsflip.settings.ARG"
-        private const val EXTRA_ROW = "io.github.ninetailsflip.settings.ROW"
-        private const val EXTRA_MESSAGE = "io.github.ninetailsflip.settings.MESSAGE"
+        const val EXTRA_SCREEN = "com.shomer.settings.SCREEN"
+        const val EXTRA_ARG = "com.shomer.settings.ARG"
+        private const val EXTRA_ROW = "com.shomer.settings.ROW"
+        private const val EXTRA_MESSAGE = "com.shomer.settings.MESSAGE"
         private const val REQUEST_BASE = 900
 
         fun intentFor(context: Context, name: String, arg: String? = null): Intent =

@@ -5,26 +5,25 @@ plugins {
     kotlin("android")
 }
 
-// CI writes keystore.properties for a release (NineTailsFlip/.github's android.yml).
+// keystore.properties (not in git) signs a release; the image re-signs with the platform key anyway.
 val keystoreProperties = Properties()
 val keystorePropertiesFile = project.file("keystore.properties")
 val hasKeystore = keystorePropertiesFile.exists()
 if (hasKeystore) keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
 
-// Setup — the phone's first-time setup on NineTailsFlip's LineageOS build, in the Nine suite's
-// look: language, Wi-Fi, date and time, a PIN, and the look of every Nine app. It replaces
-// LineageSetupWizard in the image and is signed there with the platform key (it sets the
-// system's locale, time, Wi-Fi and lock), so it's never installed or updated on its own.
+// Shomer Settings: the TCL Flip 2's settings app on the Shomer ROM (Android 11). Based on
+// NineTailsFlip's settings9 (GPL-3.0). It is a priv-app signed with the platform key in the image,
+// so it is never installed or updated on its own.
 android {
-    namespace = "io.github.ninetailsflip.settings"
+    namespace = "com.shomer.settings"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "io.github.ninetailsflip.settings"
-        minSdk = 34
-        targetSdk = 34
-        versionCode = 8
-        versionName = "0.5.0"
+        applicationId = "com.shomer.settings"
+        minSdk = 30
+        targetSdk = 30
+        versionCode = 1
+        versionName = "1.0.0"
     }
 
     if (hasKeystore) {
@@ -89,7 +88,6 @@ android {
 
 dependencies {
     implementation(project(":core"))
-    implementation(project(":update"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.13")
 }

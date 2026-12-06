@@ -1,4 +1,4 @@
-package io.github.ninetailsflip.settings
+package com.shomer.settings
 
 import android.app.KeyguardManager
 import android.bluetooth.BluetoothManager
@@ -23,7 +23,7 @@ class MainScreen : Screen("Settings") {
         return listOf(
             Row("Network & internet", wifi) { open(Screens.NETWORK) },
             Row("Bluetooth", bluetooth) { open(Screens.BLUETOOTH) },
-            Row("Apps", "info, permissions, defaults") { open(Screens.APPS) },
+            Row("Apps", "info, permissions, notifications") { open(Screens.APPS) },
             Row("Notifications", "Do not disturb: ${onOff(Notifications.dndOn(context))}") { open(Screens.NOTIFICATIONS) },
             Row("Sound & vibration", Sound.summary(context)) { open(Screens.SOUND) },
             Row("Display", Display.summary(context)) { open(Screens.DISPLAY) },
@@ -31,25 +31,14 @@ class MainScreen : Screen("Settings") {
             Row("Storage", Storage.summary()) { open(Screens.STORAGE) },
             Row("Security", if (locked) "screen lock: PIN" else "screen lock: none") { open(Screens.SECURITY) },
             Row("Location", onOff(location)) { open(Screens.LOCATION) },
-            Row("Accounts", Accounts.summary(context)) { open(Screens.ACCOUNTS) },
             Row("Accessibility", "text size, colors, animations") { open(Screens.ACCESSIBILITY) },
             Row("System", "languages, keyboard, date and time, reset") { open(Screens.SYSTEM) },
-            Row("Updates", UpdateCenter.summary(context)) { open(Screens.UPDATES) },
             Row("About phone", About.model()) { open(Screens.ABOUT) },
         )
     }
 
     override fun menu() = listOf("Android's own settings" to { start(StockSettings.intent()) })
 
-    // "Updates" says what the last check found, and follows a check while it runs.
-    private val updates: (String?) -> Unit = { refresh() }
-
-    override fun onShow() {
-        UpdateCenter.reload(context)
-        UpdateCenter.addListener(updates)
-    }
-
-    override fun onHide() = UpdateCenter.removeListener(updates)
 }
 
 /** Small readers the main page and the section pages share. */

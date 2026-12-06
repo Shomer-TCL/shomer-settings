@@ -1,4 +1,4 @@
-package io.github.ninetailsflip.settings
+package com.shomer.settings
 
 import android.content.Intent
 import android.net.Uri
@@ -48,11 +48,11 @@ class ScreensTest {
     @Test
     fun `every page opens without breaking`() {
         val names = listOf(
-            Screens.NETWORK, Screens.WIFI, Screens.MOBILE, Screens.BLUETOOTH, Screens.APPS, Screens.DEFAULT_APPS,
+            Screens.NETWORK, Screens.WIFI, Screens.MOBILE, Screens.BLUETOOTH, Screens.APPS,
             Screens.NOTIFICATIONS, Screens.SOUND, Screens.DISPLAY, Screens.BATTERY, Screens.STORAGE, Screens.SECURITY,
-            Screens.LOCATION, Screens.ACCOUNTS, Screens.ACCESSIBILITY, Screens.SYSTEM, Screens.LANGUAGES,
-            Screens.KEYBOARD, Screens.LAYOUTS, Screens.DATE_TIME, Screens.ZONES, Screens.DEVELOPER, Screens.RESET, Screens.ABOUT,
-            Screens.OUTER, Screens.KEYS, Screens.UPDATES, Screens.UPDATE_NOTES, Screens.NIGHT_LIGHT,
+            Screens.LOCATION, Screens.ACCESSIBILITY, Screens.SYSTEM, Screens.LANGUAGES,
+            Screens.KEYBOARD, Screens.LAYOUTS, Screens.DATE_TIME, Screens.ZONES, Screens.RESET, Screens.ABOUT,
+            Screens.NIGHT_LIGHT,
         )
         names.forEach { name ->
             val activity = launch(ScreenActivity.intentFor(context, name))

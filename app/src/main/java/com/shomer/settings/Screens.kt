@@ -1,4 +1,4 @@
-package io.github.ninetailsflip.settings
+package com.shomer.settings
 
 import android.content.Intent
 import android.net.Uri
@@ -13,7 +13,6 @@ object Screens {
     const val BLUETOOTH = "bluetooth"
     const val APPS = "apps"
     const val APP = "app"
-    const val DEFAULT_APPS = "default_apps"
     const val NOTIFICATIONS = "notifications"
     const val SOUND = "sound"
     const val DISPLAY = "display"
@@ -22,7 +21,6 @@ object Screens {
     const val STORAGE = "storage"
     const val SECURITY = "security"
     const val LOCATION = "location"
-    const val ACCOUNTS = "accounts"
     const val ACCESSIBILITY = "accessibility"
     const val SYSTEM = "system"
     const val LANGUAGES = "languages"
@@ -30,15 +28,8 @@ object Screens {
     const val LAYOUTS = "layouts"
     const val DATE_TIME = "date_time"
     const val ZONES = "zones"
-    const val DEVELOPER = "developer"
     const val RESET = "reset"
     const val ABOUT = "about"
-    const val SHADE = "shade"
-    const val OUTER = "outer"
-    const val KEYS = "keys"
-    const val KEY_ACTION = "key_action"
-    const val UPDATES = "updates"
-    const val UPDATE_NOTES = "update_notes"
 
     fun create(name: String, arg: String?): Screen = when (name) {
         NETWORK -> NetworkScreen()
@@ -47,7 +38,6 @@ object Screens {
         BLUETOOTH -> BluetoothScreen()
         APPS -> AppsScreen()
         APP -> AppScreen(arg.orEmpty())
-        DEFAULT_APPS -> DefaultAppsScreen()
         NOTIFICATIONS -> NotificationsScreen()
         SOUND -> SoundScreen()
         DISPLAY -> DisplayScreen()
@@ -56,7 +46,6 @@ object Screens {
         STORAGE -> StorageScreen()
         SECURITY -> SecurityScreen()
         LOCATION -> LocationScreen()
-        ACCOUNTS -> AccountsScreen()
         ACCESSIBILITY -> AccessibilityScreen()
         SYSTEM -> SystemScreen()
         LANGUAGES -> LanguagesScreen()
@@ -64,15 +53,8 @@ object Screens {
         LAYOUTS -> LayoutsScreen()
         DATE_TIME -> DateTimeScreen()
         ZONES -> ZonesScreen()
-        DEVELOPER -> DeveloperScreen()
         RESET -> ResetScreen()
         ABOUT -> AboutScreen()
-        SHADE -> ShadeScreen(arg)
-        OUTER -> OuterScreenScreen()
-        KEYS -> KeysScreen()
-        KEY_ACTION -> KeyActionScreen(arg.orEmpty())
-        UPDATES -> UpdatesScreen()
-        UPDATE_NOTES -> UpdateNotesScreen(arg.orEmpty())
         else -> MainScreen()
     }
 
@@ -92,7 +74,6 @@ object Screens {
         Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS to APPS,
         Settings.ACTION_APPLICATION_DETAILS_SETTINGS to APP,
         Settings.ACTION_APP_NOTIFICATION_SETTINGS to APP,
-        Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS to DEFAULT_APPS,
         "android.settings.ALL_APPS_NOTIFICATION_SETTINGS" to NOTIFICATIONS,
         "android.settings.ZEN_MODE_SETTINGS" to NOTIFICATIONS,
         Settings.ACTION_SOUND_SETTINGS to SOUND,
@@ -107,14 +88,12 @@ object Screens {
         "android.settings.LOCK_SCREEN_SETTINGS" to SECURITY,
         Settings.ACTION_PRIVACY_SETTINGS to SECURITY,
         Settings.ACTION_LOCATION_SOURCE_SETTINGS to LOCATION,
-        Settings.ACTION_SYNC_SETTINGS to ACCOUNTS,
         Settings.ACTION_ACCESSIBILITY_SETTINGS to ACCESSIBILITY,
         Settings.ACTION_LOCALE_SETTINGS to LANGUAGES,
         "android.settings.LANGUAGE_SETTINGS" to LANGUAGES,
         Settings.ACTION_INPUT_METHOD_SETTINGS to KEYBOARD,
         Settings.ACTION_HARD_KEYBOARD_SETTINGS to KEYBOARD,
         Settings.ACTION_DATE_SETTINGS to DATE_TIME,
-        Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS to DEVELOPER,
         Settings.ACTION_DEVICE_INFO_SETTINGS to ABOUT,
     )
 

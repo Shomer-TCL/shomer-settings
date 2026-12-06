@@ -1,8 +1,7 @@
-package io.github.ninetailsflip.settings
+package com.shomer.settings
 
 import android.app.ActivityManager
 import android.app.NotificationManager
-import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -10,8 +9,6 @@ import android.content.pm.PackageManager
 import android.app.PendingIntent
 import android.net.Uri
 import android.provider.Settings
-import android.provider.Telephony
-import android.telecom.TelecomManager
 import android.text.format.Formatter
 import java.io.File
 
@@ -78,7 +75,6 @@ class AppsScreen : Screen("Apps") {
     }
 
     override fun rows(): List<Row> = buildList {
-        add(Row("Default apps", "phone, messages, home, browser…") { open(Screens.DEFAULT_APPS) })
         add(Row("Permissions", "which apps may use the camera, location, contacts…") {
             start(Intent("android.intent.action.MANAGE_PERMISSIONS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         })
@@ -182,51 +178,6 @@ class AppScreen(private val packageName: String) : Screen("App") {
         const val UNINSTALL = "uninstall"
         const val CLEAR = "clear"
     }
-}
-
-/** Default apps, each a role Android hands to one app: the phone, messages, home screen,
- *  browser. Choosing opens Android's own list of the apps that can take the role
- *  (PermissionController's MANAGE_DEFAULT_APP page). */
-class DefaultAppsScreen : Screen("Default apps") {
-    private val roles = listOf(
-        RoleManager.ROLE_DIALER to "Phone",
-        RoleManager.ROLE_SMS to "Messages",
-        RoleManager.ROLE_HOME to "Home screen",
-        RoleManager.ROLE_BROWSER to "Browser",
-    )
-
-    override fun rows(): List<Row> {
-        val rm = context.getSystemService(RoleManager::class.java)
-        return roles.filter { (role, _) -> rm?.isRoleAvailable(role) != false }.map { (role, label) ->
-            Row(label, holder(role)?.let(::labelOf) ?: "none") {
-                start(
-                    Intent("android.intent.action.MANAGE_DEFAULT_APP")
-                        .putExtra("android.intent.extra.ROLE_NAME", role)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            }
-        }
-    }
-
-    /** Who holds [role], through each role's own public API (RoleManager.getRoleHolders needs a
-     *  permission only the system's permission controller holds). */
-    private fun holder(role: String): String? = runCatching {
-        val pm = context.packageManager
-        when (role) {
-            RoleManager.ROLE_DIALER -> context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage
-            RoleManager.ROLE_SMS -> Telephony.Sms.getDefaultSmsPackage(context)
-            RoleManager.ROLE_HOME -> pm.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
-                ?.activityInfo?.packageName?.takeIf { it != "android" }
-            RoleManager.ROLE_BROWSER -> pm.resolveActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://example.com")), PackageManager.MATCH_DEFAULT_ONLY)
-                ?.activityInfo?.packageName?.takeIf { it != "android" }
-            else -> null
-        }
-    }.getOrNull()
-
-    private fun labelOf(packageName: String): String = runCatching {
-        val pm = context.packageManager
-        pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
-    }.getOrDefault(packageName)
 }
 
 /** Do not disturb, what the lock screen shows, and each app's notifications (on its page). */

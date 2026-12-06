@@ -1,4 +1,4 @@
-package io.github.ninetailsflip.settings
+package com.shomer.settings
 
 import android.app.AlarmManager
 import android.content.ContentValues
@@ -17,13 +17,10 @@ import java.util.TimeZone
 class SystemScreen : Screen("System") {
     override fun rows(): List<Row> {
         val locale = Languages.current()
-        val developer = context.globalInt(Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
         return buildList {
             add(Row("Languages", locale.getDisplayName(locale)) { open(Screens.LANGUAGES) })
             add(Row("Keyboard", Keyboard.summary(context)) { open(Screens.KEYBOARD) })
             add(Row("Date and time", DateTime.summary(context)) { open(Screens.DATE_TIME) })
-            add(Row("Buttons and lid", "the extra keys, the red key, long press Home, the lid") { open(Screens.KEYS) })
-            if (developer) add(Row("Developer options", "for app developers") { open(Screens.DEVELOPER) })
             add(Row("Reset", "erase everything on the phone") { open(Screens.RESET) })
         }
     }
@@ -271,28 +268,6 @@ class ZonesScreen : Screen("Time zone") {
     override fun initialRow() = zones.indexOfFirst { it.id == TimeZone.getDefault().id }.coerceAtLeast(0)
 
     override fun jump(from: Int, direction: Int) = jumpByKey(zones.map { it.offsetMs }, from, direction)
-}
-
-// ── Developer options ───────────────────────────────────────────────────────────────────────
-
-class DeveloperScreen : Screen("Developer options") {
-    override fun rows(): List<Row> {
-        val resolver = context.contentResolver
-        val on = context.globalInt(Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
-        val adb = context.globalInt(Settings.Global.ADB_ENABLED, 0) == 1
-        val awake = context.globalInt(Settings.Global.STAY_ON_WHILE_PLUGGED_IN, 0) != 0
-        return listOf(
-            Row("Developer options", onOff(on), adjust = {
-                Settings.Global.putInt(resolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, if (on) 0 else 1)
-                if (on) Settings.Global.putInt(resolver, Settings.Global.ADB_ENABLED, 0)
-            }),
-            Row("USB debugging", onOff(adb), adjust = { Settings.Global.putInt(resolver, Settings.Global.ADB_ENABLED, if (adb) 0 else 1) }),
-            Row("Stay awake while charging", onOff(awake), adjust = { Settings.Global.putInt(resolver, Settings.Global.STAY_ON_WHILE_PLUGGED_IN, if (awake) 0 else 7) }),
-            Row("All developer options", "Android's own page") {
-                start(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).setPackage(StockSettings.PACKAGE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            },
-        )
-    }
 }
 
 // ── Reset ───────────────────────────────────────────────────────────────────────────────────

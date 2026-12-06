@@ -1,4 +1,4 @@
-package io.github.ninetailsflip.settings
+package com.shomer.settings
 
 import android.app.Application
 import android.content.Context
@@ -9,7 +9,6 @@ import android.os.UserHandle
 import android.os.UserManager
 import java.io.File
 import android.util.Log
-import io.github.ninetailsflip.update.SetupChoices
 import life.furrer.nine.core.KeyHelp
 import life.furrer.nine.core.Nine
 import life.furrer.nine.core.NineApp
@@ -17,8 +16,7 @@ import life.furrer.nine.core.NineSurface
 
 class SettingsApp : Application() {
 
-    // Direct Boot: the status bar (StatusBarService) runs before the first unlock, when only
-    // device-protected storage is readable, so Settings keeps everything there, like Lock.
+    // Settings keeps its preferences in device-protected storage, readable before the first unlock.
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base.createDeviceProtectedStorageContext())
     }
@@ -45,21 +43,13 @@ class SettingsApp : Application() {
                         ),
                     ),
                 ),
-                websiteUrl = "https://github.com/NineTailsFlip",
-                sourceUrl = "https://github.com/NineTailsFlip/settings9",
-                trackerUrl = "https://github.com/NineTailsFlip/settings9/issues",
-                settingsActivity = LookActivity::class.java,
+                websiteUrl = "",
+                sourceUrl = "",
+                trackerUrl = "",
+                settingsActivity = ScreenActivity::class.java,
             ),
         )
-        // The look chosen in the phone's first-time setup, like every Nine app.
-        SetupChoices.adopt(this)
-        // The shade's notifications: the listener is on from the first start, so they're there
-        // the first time the shade opens.
-        ShadeFeed.grantAccess(this)
         OwnPermissions.grant(this)
-        SystemLook.applyOnce(this)
-        // The Nine apps' daily update check (Settings → Updates).
-        runCatching { UpdateJob.schedule(this) }.onFailure { Log.w("Settings", "Couldn't schedule the update check", it) }
     }
 }
 
@@ -83,9 +73,8 @@ object DeviceStorage {
 
 /**
  * Settings is the phone's own settings app, so it grants itself the runtime permissions it asks
- * for (Bluetooth, phone state, accounts) instead of asking. Android does that by itself only for
- * persistent platform apps, which Settings isn't: without BLUETOOTH_CONNECT the shade couldn't
- * switch Bluetooth. Takes GRANT_RUNTIME_PERMISSIONS, which Settings holds by the platform signature.
+ * (phone state, location) instead of asking. Android does that by itself only for
+ * persistent platform apps, which Settings isn't. Takes GRANT_RUNTIME_PERMISSIONS, which Settings holds by the platform signature.
  */
 object OwnPermissions {
     fun grant(context: Context) {
