@@ -97,6 +97,7 @@ object SearchIndex {
         SearchEntry("Airplane mode", Screens.NETWORK, "flight"),
         SearchEntry("Bluetooth", Screens.BLUETOOTH, "pair headset car earpiece"),
         SearchEntry("Calls", Screens.CALLS, "flip answer end record recording call waiting forwarding voicemail caller id speed dial"),
+        SearchEntry("Car apps", Screens.CAR_APPS, "car android auto head unit launcher waze maps driving"),
         SearchEntry("Do not disturb", Screens.DND, "dnd quiet silence schedule night priority"),
         SearchEntry("Apps", Screens.APPS, "application uninstall permissions storage force stop"),
         SearchEntry("Notifications", Screens.NOTIFICATIONS, "alerts lock screen"),

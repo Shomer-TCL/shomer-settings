@@ -39,8 +39,12 @@ class MainScreen : Screen("Settings") {
             Row("System", "languages, keyboard, date and time, reset") { open(Screens.SYSTEM) },
             Row("About phone", About.model()) { open(Screens.ABOUT) },
             Row("Search settings", "find a setting by name") { open(Screens.SEARCH) },
-        )
+        ) + carApps()
     }
+    /** Only on a phone with the car app (AARE). */
+    private fun carApps(): List<Row> =
+        if (CarApps.installed(context)) listOf(Row("Car apps", "what the car's screen shows") { open(Screens.CAR_APPS) }) else emptyList()
+
     // No link to Android's own Settings app here: it would reach pages left out on purpose
     // (developer options, device admins, VPN, unknown sources).
 

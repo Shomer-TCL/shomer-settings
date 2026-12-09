@@ -41,11 +41,13 @@ object Screens {
     const val KEYPAD = "keypad"
     const val EMERGENCY = "emergency"
     const val SEARCH = "search"
+    const val CAR_APPS = "car_apps"
 
     /** Every page name, for checks. */
     val ALL = listOf(MAIN, NETWORK, WIFI, MOBILE, BLUETOOTH, APPS, APP, NOTIFICATIONS, SOUND, DISPLAY, NIGHT_LIGHT,
         BATTERY, STORAGE, SECURITY, LOCATION, ACCESSIBILITY, SYSTEM, LANGUAGES, KEYBOARD, LAYOUTS, DATE_TIME, ZONES,
-        RESET, ABOUT, HOTSPOT, HOTSPOT_QR, DATA_USAGE, SIMS, DND, DND_RULE, DND_STARRED, CALLS, KEYPAD, EMERGENCY, SEARCH)
+        RESET, ABOUT, HOTSPOT, HOTSPOT_QR, DATA_USAGE, SIMS, DND, DND_RULE, DND_STARRED, CALLS, KEYPAD, EMERGENCY, SEARCH,
+        CAR_APPS)
 
     fun create(name: String, arg: String?): Screen = when (name) {
         NETWORK -> NetworkScreen()
@@ -53,6 +55,7 @@ object Screens {
         MOBILE -> MobileScreen()
         BLUETOOTH -> BluetoothScreen()
         APPS -> AppsScreen()
+        CAR_APPS -> CarAppsScreen()
         APP -> AppScreen(arg.orEmpty())
         NOTIFICATIONS -> NotificationsScreen()
         SOUND -> SoundScreen()
