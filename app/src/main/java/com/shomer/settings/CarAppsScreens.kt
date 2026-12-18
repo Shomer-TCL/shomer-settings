@@ -74,10 +74,17 @@ class CarAppsScreen : Screen("Car apps") {
                     if (app.nav) append(" · navigation")
                 }
                 add(Row(app.label, meta, marked = app.chosen) {
-                    if (CarApps.set(context, app.packageName, !app.chosen)) {
-                        apps = CarApps.list(context)
-                        refresh()
-                    } else say("the car app didn't allow it")
+                    val current = CarApps.list(context)
+                    val live = current?.firstOrNull { it.packageName == app.packageName }
+                    apps = current
+                    when {
+                        current == null -> say("the car app didn't answer")
+                        live == null -> say("that app is no longer available")
+                        live.chosen != app.chosen -> say("that app's setting changed; choose it again")
+                        CarApps.set(context, live.packageName, !live.chosen) -> apps = CarApps.list(context)
+                        else -> say("the car app didn't allow it")
+                    }
+                    refresh()
                 })
             }
         }
