@@ -107,14 +107,14 @@ object Keyboard {
     }.getOrDefault(false)
 
     /** Turns on the keyboard [id] and makes it the one in use. */
-    fun use(context: Context, id: String) {
+    fun use(context: Context, id: String): Boolean {
         val resolver = context.contentResolver
         val enabled = Settings.Secure.getString(resolver, Settings.Secure.ENABLED_INPUT_METHODS).orEmpty()
             .split(':').filter { it.isNotEmpty() }
-        if (enabled.none { it.substringBefore(';') == id }) {
-            Settings.Secure.putString(resolver, Settings.Secure.ENABLED_INPUT_METHODS, (enabled + id).joinToString(":"))
-        }
-        Settings.Secure.putString(resolver, Settings.Secure.DEFAULT_INPUT_METHOD, id)
+        if (enabled.none { it.substringBefore(';') == id } &&
+            !Settings.Secure.putString(resolver, Settings.Secure.ENABLED_INPUT_METHODS, (enabled + id).joinToString(":"))
+        ) return false
+        return Settings.Secure.putString(resolver, Settings.Secure.DEFAULT_INPUT_METHOD, id)
     }
 }
 
@@ -142,7 +142,9 @@ class KeyboardScreen : Screen("Keyboard") {
             methods.forEach { method ->
                 val label = method.loadLabel(context.packageManager).toString()
                 add(Row(label, method.packageName, marked = method.id == current) {
-                    if (method.id != current) Keyboard.use(context, method.id)
+                    if (method.id != Keyboard.current(context) && !Keyboard.use(context, method.id)) {
+                        say("Android didn't change the keyboard.")
+                    }
                 })
             }
         }
@@ -165,10 +167,17 @@ class LayoutsScreen : Screen("Layouts") {
         val on = layouts.filter { it.enabled }.map { it.id }.toSet()
         return layouts.map { layout ->
             Row(layout.name, Locale.forLanguageTag(layout.localeTag).getDisplayName(Locale.ENGLISH), marked = layout.id in on) {
-                val next = if (layout.id in on) on - layout.id else on + layout.id
+                val live = Keyboard.layouts(context)
+                if (live.none { it.id == layout.id && it.localeTag == layout.localeTag }) {
+                    layouts = live
+                    say("That layout is no longer available.")
+                    return@Row
+                }
+                val enabled = live.filter { it.enabled }.map { it.id }.toSet()
+                val next = if (layout.id in enabled) enabled - layout.id else enabled + layout.id
                 when {
                     next.isEmpty() -> say("at least one layout stays on")
-                    !Keyboard.setLayouts(context, layouts.map { it.id }.filter { it in next }) -> say("K9 didn't take it")
+                    !Keyboard.setLayouts(context, live.map { it.id }.filter { it in next }) -> say("K9 didn't take it")
                     else -> layouts = Keyboard.layouts(context)
                 }
             }
@@ -177,7 +186,7 @@ class LayoutsScreen : Screen("Layouts") {
 
     override fun initialRow() = layouts.indexOfFirst { it.enabled }.coerceAtLeast(0)
 
-    override fun jump(from: Int, direction: Int) = jumpByKey(layouts.map { it.name.first().uppercaseChar() }, from, direction)
+    override fun jump(from: Int, direction: Int) = jumpByKey(layouts.map { it.name.firstOrNull()?.uppercaseChar() }, from, direction)
 }
 
 // ── Date and time ───────────────────────────────────────────────────────────────────────────
