@@ -71,6 +71,9 @@ open class ScreenActivity : Activity(), ScreenHost {
         StockSettings.hideLauncherEntry(this)
         val (name, arg) = pageFor(intent)
         screen = Screens.create(name, arg).also { it.host = this }
+        (screen as? SearchScreen)?.let { search ->
+            (savedInstanceState?.getString(EXTRA_SEARCH_QUERY) ?: intent.getStringExtra(EXTRA_SEARCH_QUERY))?.let(search::restoreQuery)
+        }
 
         window.statusBarColor = Look.BG
         window.navigationBarColor = Look.BG
@@ -145,6 +148,11 @@ open class ScreenActivity : Activity(), ScreenHost {
     /** The page an intent opens: [EXTRA_SCREEN], or an `android.settings.*` action's. */
     protected open fun pageFor(intent: Intent): Pair<String, String?> =
         intent.getStringExtra(EXTRA_SCREEN)?.let { it to intent.getStringExtra(EXTRA_ARG) } ?: Screens.forIntent(intent)
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        (screen as? SearchScreen)?.let { outState.putString(EXTRA_SEARCH_QUERY, it.query) }
+    }
 
     override fun onResume() {
         super.onResume()
@@ -285,6 +293,7 @@ open class ScreenActivity : Activity(), ScreenHost {
         val again = Intent(intent).setComponent(ComponentName(this, javaClass))
             .putExtra(EXTRA_ROW, rowListView.selectedIndex)
             .putExtra(EXTRA_MESSAGE, message)
+        (screen as? SearchScreen)?.let { again.putExtra(EXTRA_SEARCH_QUERY, it.query) }
         relaunch(again)
     }
 
@@ -444,6 +453,7 @@ open class ScreenActivity : Activity(), ScreenHost {
         const val EXTRA_ARG = "com.shomer.settings.ARG"
         private const val EXTRA_ROW = "com.shomer.settings.ROW"
         private const val EXTRA_MESSAGE = "com.shomer.settings.MESSAGE"
+        private const val EXTRA_SEARCH_QUERY = "com.shomer.settings.SEARCH_QUERY"
         private const val REQUEST_BASE = 900
 
         fun intentFor(context: Context, name: String, arg: String? = null): Intent =

@@ -132,8 +132,14 @@ object SearchIndex {
 }
 
 class SearchScreen : Screen("Search settings") {
-    private var query = ""
+    internal var query = ""
+        private set
     private var asked = false
+
+    internal fun restoreQuery(value: String) {
+        query = value
+        asked = true
+    }
 
     override fun subtitle() = if (query.isEmpty()) "type what you're looking for" else "“$query”"
 
