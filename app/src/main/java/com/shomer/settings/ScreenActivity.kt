@@ -301,8 +301,17 @@ open class ScreenActivity : Activity(), ScreenHost {
                 } else if (event.keyCode == Keys.SOFT_RIGHT) {
                     // The right soft key deletes a letter, as the phone's own fields do.
                     val t = input.text
-                    val at = input.selectionStart.coerceAtLeast(1)
-                    t.delete(at - 1, at)
+                    val anchor = input.selectionStart
+                    val focus = input.selectionEnd
+                    if (anchor < 0 || focus < 0) return true
+                    val start = minOf(anchor, focus).coerceAtMost(t.length)
+                    val end = maxOf(anchor, focus).coerceAtMost(t.length)
+                    if (start < end) {
+                        t.delete(start, end)
+                    } else {
+                        if (start == 0) return true
+                        t.delete(Character.offsetByCodePoints(t, start, -1), start)
+                    }
                     render()
                     return true
                 }
