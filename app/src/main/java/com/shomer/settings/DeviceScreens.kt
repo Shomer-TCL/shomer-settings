@@ -87,8 +87,13 @@ class SoundScreen : Screen("Sound & vibration") {
                 .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false)
             host.startForResult(pick) { result, data ->
                 if (result == android.app.Activity.RESULT_OK) {
+                    val key = RingtoneManager.EXTRA_RINGTONE_PICKED_URI
+                    if (data == null || !data.hasExtra(key)) {
+                        say("Android didn't return a sound choice.")
+                        return@startForResult
+                    }
                     @Suppress("DEPRECATION")
-                    val chosen: Uri? = data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+                    val chosen: Uri? = data.getParcelableExtra(key)
                     RingtoneManager.setActualDefaultRingtoneUri(context, type, chosen)
                 }
             }

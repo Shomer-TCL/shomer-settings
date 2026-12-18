@@ -167,6 +167,10 @@ object Sims {
 }
 
 class SimsScreen : Screen("SIM cards") {
+    private fun activeSim(original: SubscriptionInfo): SubscriptionInfo? = Sims.list(context).firstOrNull {
+        it.subscriptionId == original.subscriptionId && it.simSlotIndex == original.simSlotIndex
+    }
+
     override fun rows(): List<Row> = buildList {
         val sims = Sims.list(context)
         if (sims.isEmpty()) {
@@ -177,7 +181,10 @@ class SimsScreen : Screen("SIM cards") {
             add(header("SIM ${info.simSlotIndex + 1}"))
             add(Row("Name", Sims.name(info)) {
                 host.ask(FieldRequest("Name for this SIM", FieldKind.TEXT, Sims.name(info)) { name ->
-                    if (name.isNotBlank() && !Sims.rename(context, info, name.trim())) say("Android didn't rename it")
+                    if (name.isBlank()) return@FieldRequest
+                    val active = activeSim(info)
+                    if (active == null) say("That SIM is no longer available.")
+                    else if (!Sims.rename(context, active, name.trim())) say("Android didn't rename it")
                 })
             })
             add(Row("Carrier", info.carrierName?.toString().orEmpty().ifEmpty { "unknown" }))
@@ -189,7 +196,14 @@ class SimsScreen : Screen("SIM cards") {
                 sims.firstOrNull { it.subscriptionId == current }?.let { Sims.name(it) } ?: "ask each time") {
                 if (locked(android.os.UserManager.DISALLOW_CONFIG_MOBILE_NETWORKS)) return@Row
                 choose(title, sims.map { info ->
-                    Sims.name(info) to { if (!set(info.subscriptionId)) say("Android didn't change it"); refresh() }
+                    Sims.name(info) to {
+                        if (!locked(android.os.UserManager.DISALLOW_CONFIG_MOBILE_NETWORKS)) {
+                            val active = activeSim(info)
+                            if (active == null) say("That SIM is no longer available.")
+                            else if (!set(active.subscriptionId)) say("Android didn't change it")
+                        }
+                        refresh()
+                    }
                 })
             }
             add(pick("Mobile data", SubscriptionManager.getDefaultDataSubscriptionId()) { Sims.setDataSim(context, it) })
