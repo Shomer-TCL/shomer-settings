@@ -5,6 +5,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.View.MeasureSpec
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -23,7 +24,16 @@ class Sheet(context: Context) : FrameLayout(context) {
     private var chosen = 0
     private val question = TextView(context)
     private val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    private val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(list) }
+    private var scrollLimit = Int.MAX_VALUE
+    private var rendered: Any? = null
+    private val scroll = object : ScrollView(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val mode = MeasureSpec.getMode(heightMeasureSpec)
+            val size = MeasureSpec.getSize(heightMeasureSpec)
+            val limit = if (mode == MeasureSpec.UNSPECIFIED) scrollLimit else minOf(size, scrollLimit)
+            super.onMeasure(widthMeasureSpec, if (limit == Int.MAX_VALUE) heightMeasureSpec else MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST))
+        }
+    }.apply { isVerticalScrollBarEnabled = false; addView(list) }
     private val panel = LinearLayout(context)
     private data class KeyPress(val code: Int, val deviceId: Int, val downTime: Long)
     private var activePress: KeyPress? = null
@@ -54,6 +64,14 @@ class Sheet(context: Context) : FrameLayout(context) {
         isClickable = true
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val available = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+            resources.displayMetrics.heightPixels
+        } else MeasureSpec.getSize(heightMeasureSpec)
+        scrollLimit = (available - Look.px(context, 80)).coerceAtLeast(0)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     fun show(items: List<SheetItem>, title: String? = null) {
         activePress = null
         this.items = items
@@ -67,11 +85,14 @@ class Sheet(context: Context) : FrameLayout(context) {
 
     fun hide() {
         activePress = null
+        rendered = null
         visibility = View.GONE
         isShowing = false
     }
 
     private fun render() {
+        val draw = Any()
+        rendered = draw
         list.removeAllViews()
         items.forEachIndexed { i, item ->
             val row = TextView(context).apply {
@@ -87,9 +108,8 @@ class Sheet(context: Context) : FrameLayout(context) {
             list.addView(row, lp)
         }
         list.post {
+            if (!isShowing || rendered !== draw) return@post
             val v = list.getChildAt(chosen) ?: return@post
-            val maxH = (this.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels) - Look.px(context, 80)
-            if (scroll.height > maxH) scroll.layoutParams = scroll.layoutParams.apply { height = maxH }
             scroll.scrollTo(0, (v.top - scroll.height / 2 + v.height / 2).coerceAtLeast(0))
         }
     }
