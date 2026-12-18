@@ -218,13 +218,18 @@ class NotificationsScreen : Screen("Notifications") {
                 if (!Notifications.setDnd(context, !dnd)) say("Android didn't change it")
             }) { open(Screens.DND) },
             Row("On the lock screen", onOff(onLock), adjust = {
-                Settings.Secure.putInt(context.contentResolver, "lock_screen_show_notifications", if (onLock) 0 else 1)
+                toggleLockSetting("lock_screen_show_notifications")
             }),
             Row("Their contents when locked", if (private) "shown" else "hidden", adjust = {
-                Settings.Secure.putInt(context.contentResolver, "lock_screen_allow_private_notifications", if (private) 0 else 1)
+                toggleLockSetting("lock_screen_allow_private_notifications")
             }),
             Row("Per app", "Apps → an app → Notifications") { open(Screens.APPS) },
         )
+    }
+
+    private fun toggleLockSetting(key: String) {
+        val next = if (context.secureInt(key, 1) == 1) 0 else 1
+        if (!Settings.Secure.putInt(context.contentResolver, key, next)) say("Android didn't change it")
     }
 }
 

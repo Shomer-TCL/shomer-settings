@@ -101,6 +101,7 @@ object NightLight {
         context.secureInt(if (start) START else END, -1).takeIf { it in 0 until DAY_MS } ?: if (start) DEFAULT_START_MS else DEFAULT_END_MS
 
     fun setTime(context: Context, start: Boolean, ms: Int): Boolean {
+        if (ms !in 0 until DAY_MS) return false
         val m = manager(context)
         val time = LocalTime.ofSecondOfDay((ms / 1000).toLong())
         val method = if (start) "setNightDisplayCustomStartTime" else "setNightDisplayCustomEndTime"
@@ -178,7 +179,9 @@ object AutoRotate {
 
     fun set(context: Context, on: Boolean): Boolean = runCatching {
         val resolver = context.contentResolver
-        if (!on) Settings.System.putInt(resolver, Settings.System.USER_ROTATION, Surface.ROTATION_0)
+        if (!on && context.systemInt(Settings.System.USER_ROTATION, -1) != Surface.ROTATION_0 &&
+            !Settings.System.putInt(resolver, Settings.System.USER_ROTATION, Surface.ROTATION_0)
+        ) return@runCatching false
         Settings.System.putInt(resolver, Settings.System.ACCELEROMETER_ROTATION, if (on) 1 else 0)
     }.getOrDefault(false)
 }
