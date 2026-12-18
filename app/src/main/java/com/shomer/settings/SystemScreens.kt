@@ -293,6 +293,11 @@ class ResetScreen : Screen("Reset") {
                 else -> "OK once more: this can't be undone"
             },
         ) {
+            if (Protect.managed(context) || Protect.blocked(context, android.os.UserManager.DISALLOW_FACTORY_RESET)) {
+                presses = 0
+                say("Erasing is turned off")
+                return@Row
+            }
             presses++
             if (presses >= 3) {
                 presses = 0
@@ -305,6 +310,10 @@ class ResetScreen : Screen("Reset") {
             }
         },
     )
+
+    override fun onHide() {
+        presses = 0
+    }
 
     override fun back(): Boolean {
         if (presses == 0) return false
