@@ -51,7 +51,10 @@ open class ScreenActivity : Activity(), ScreenHost {
     private lateinit var codeView: android.widget.ImageView
     /** The soft key or OK pressed down here (tracked, xp3-style, so it acts on release and a
      *  hold can do something else); null when the down went to something else. */
-    private var pressed: Int? = null
+    private data class KeyPress(val code: Int, val deviceId: Int, val downTime: Long)
+    private var pressed: KeyPress? = null
+
+    private fun KeyEvent.press(code: Int) = KeyPress(code, deviceId, downTime)
 
     override val context: Context get() = this
 
@@ -147,6 +150,11 @@ open class ScreenActivity : Activity(), ScreenHost {
         super.onResume()
         safely("show") { screen.onShow() }
         refresh()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        if (!hasFocus) pressed = null
+        super.onWindowFocusChanged(hasFocus)
     }
 
     override fun onPause() {
@@ -343,7 +351,7 @@ open class ScreenActivity : Activity(), ScreenHost {
         if (Keys.isOk(keyCode) || Keys.isMenu(keyCode) || Keys.isBack(keyCode)) {
             if (event.repeatCount == 0 && !event.isCanceled) {
                 event.startTracking()
-                pressed = keyCode
+                pressed = event.press(keyCode)
             }
             return true
         }
@@ -372,7 +380,7 @@ open class ScreenActivity : Activity(), ScreenHost {
     }
 
     override fun onKeyLongPress(keyCode: Int, event: KeyEvent): Boolean {
-        if (pressed == keyCode && Keys.isBack(keyCode)) {
+        if (!event.isCanceled && pressed == event.press(keyCode) && Keys.isBack(keyCode)) {
             // Holding Back leaves Settings for the home screen.
             pressed = null
             finishAffinity()
@@ -382,7 +390,7 @@ open class ScreenActivity : Activity(), ScreenHost {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (pressed != keyCode) return super.onKeyUp(keyCode, event)
+        if (pressed != event.press(keyCode)) return super.onKeyUp(keyCode, event)
         pressed = null
         if (event.isCanceled) return true
         try {
