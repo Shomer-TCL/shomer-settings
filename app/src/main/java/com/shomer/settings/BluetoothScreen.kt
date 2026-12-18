@@ -30,7 +30,7 @@ class BluetoothScreen : Screen("Bluetooth") {
 
     override fun subtitle(): String {
         val adapter = adapter() ?: return "this phone has no Bluetooth"
-        return if (adapter.isEnabled) "visible to others as ${adapter.name}" else "off"
+        return if (adapter.isEnabled) adapter.name?.takeIf { it.isNotBlank() }?.let { "on as $it" } ?: "on" else "off"
     }
 
     override fun hint() = "ok connect or pair · * menu · ‹ back"
