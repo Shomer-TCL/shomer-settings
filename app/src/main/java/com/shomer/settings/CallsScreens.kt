@@ -157,7 +157,11 @@ class CallsScreen : Screen("Calls") {
             val current = CallService.subId(context)
             add(Row("SIM for calls", sims.firstOrNull { it.second == current }?.first ?: "ask") {
                 choose("Calls go out on", sims.map { (name, id) ->
-                    name to { if (!CallService.setCallSim(context, id)) say("Android didn't change it."); refresh() }
+                    name to {
+                        if (CallService.sims(context).none { it.second == id }) say("That SIM is no longer available.")
+                        else if (!CallService.setCallSim(context, id)) say("Android didn't change it.")
+                        refresh()
+                    }
                 })
             })
         }

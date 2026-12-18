@@ -16,9 +16,11 @@ import java.util.Locale
 class KeypadScreen : Screen("Keypad & flip") {
     override fun hint() = "←→ change · ok open · ‹ back"
 
-    private fun toggle(title: String, read: () -> Boolean, write: (Boolean) -> Unit, on: String = "on", off: String = "off"): Row {
+    private fun toggle(title: String, read: () -> Boolean, write: (Boolean) -> Boolean, on: String = "on", off: String = "off"): Row {
         val value = read()
-        return Row(title, if (value) on else off, adjust = { runCatching { write(!value) }.onFailure { say("Android didn't change it") } })
+        return Row(title, if (value) on else off, adjust = {
+            if (!runCatching { write(!read()) }.getOrDefault(false)) say("Android didn't change it")
+        })
     }
 
     override fun rows(): List<Row> = buildList {
