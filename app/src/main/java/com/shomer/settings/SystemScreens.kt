@@ -221,13 +221,22 @@ object DateTime {
 
     fun summary(context: Context) = format("EEE d MMM, HH:mm") + if (context.globalInt(Settings.Global.AUTO_TIME, 1) == 1) " · automatic" else ""
 
-    fun setZone(context: Context, id: String) {
-        context.getSystemService(AlarmManager::class.java)?.setTimeZone(id)
-        TimeZone.setDefault(TimeZone.getTimeZone(id))
+    fun setZone(context: Context, id: String): Boolean {
+        val alarm = context.getSystemService(AlarmManager::class.java) ?: return false
+        return runCatching {
+            val resolver = context.contentResolver
+            if (context.globalInt(Settings.Global.AUTO_TIME_ZONE, 1) != 0 &&
+                !Settings.Global.putInt(resolver, Settings.Global.AUTO_TIME_ZONE, 0)
+            ) return@runCatching false
+            alarm.setTimeZone(id)
+            TimeZone.setDefault(TimeZone.getTimeZone(id))
+            true
+        }.getOrDefault(false)
     }
 
-    fun setTime(context: Context, millis: Long) {
-        context.getSystemService(AlarmManager::class.java)?.setTime(millis)
+    fun setTime(context: Context, millis: Long): Boolean {
+        val alarm = context.getSystemService(AlarmManager::class.java) ?: return false
+        return runCatching { alarm.setTime(millis) }.isSuccess
     }
 }
 
@@ -251,7 +260,14 @@ class DateTimeScreen : Screen("Date and time") {
         }
     }
 
-    private fun shift(by: Long) = if (locked(android.os.UserManager.DISALLOW_CONFIG_DATE_TIME)) Unit else DateTime.setTime(context, System.currentTimeMillis() + by)
+    private fun shift(by: Long) {
+        if (locked(android.os.UserManager.DISALLOW_CONFIG_DATE_TIME)) return
+        if (context.globalInt(Settings.Global.AUTO_TIME, 1) != 0) {
+            say("Automatic date and time is on.")
+        } else if (!DateTime.setTime(context, System.currentTimeMillis() + by)) {
+            say("Android didn't change the time.")
+        }
+    }
 
     private companion object {
         const val MINUTE = 60_000L
@@ -269,9 +285,8 @@ class ZonesScreen : Screen("Time zone") {
     override fun rows() = zones.map { zone ->
         Row("${zone.offsetLabel} · ${zone.city}", zone.region, marked = zone.id == TimeZone.getDefault().id) {
             if (locked(android.os.UserManager.DISALLOW_CONFIG_DATE_TIME)) return@Row
-            Settings.Global.putInt(context.contentResolver, Settings.Global.AUTO_TIME_ZONE, 0)
-            DateTime.setZone(context, zone.id)
-            host.close()
+            if (DateTime.setZone(context, zone.id)) host.close()
+            else say("Android didn't change the time zone. Check Automatic time zone.")
         }
     }
 
