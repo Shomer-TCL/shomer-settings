@@ -259,6 +259,7 @@ class ZonesScreen : Screen("Time zone") {
 
     override fun rows() = zones.map { zone ->
         Row("${zone.offsetLabel} · ${zone.city}", zone.region, marked = zone.id == TimeZone.getDefault().id) {
+            if (locked(android.os.UserManager.DISALLOW_CONFIG_DATE_TIME)) return@Row
             Settings.Global.putInt(context.contentResolver, Settings.Global.AUTO_TIME_ZONE, 0)
             DateTime.setZone(context, zone.id)
             host.close()
