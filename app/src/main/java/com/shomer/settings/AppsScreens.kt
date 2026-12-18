@@ -167,7 +167,7 @@ class AppScreen(private val packageName: String) : Screen("App") {
         }
     }
 
-    /** A step that can't be undone needs OK twice on the same row; any other key disarms it. */
+    /** A step that can't be undone needs OK twice on the same row. */
     private fun confirm(what: String, action: () -> Unit) {
         if (armed == what) {
             armed = null
@@ -175,6 +175,10 @@ class AppScreen(private val packageName: String) : Screen("App") {
         } else {
             armed = what
         }
+    }
+
+    override fun onHide() {
+        armed = null
     }
 
     override fun back(): Boolean {

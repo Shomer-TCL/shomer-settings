@@ -236,12 +236,14 @@ class HotspotScreen : Screen("Hotspot & tethering") {
         try {
             val callbackClass = Class.forName("android.net.wifi.WifiManager\$SoftApCallback")
             val main = context.mainExecutor
-            val cb = Proxy.newProxyInstance(callbackClass.classLoader, arrayOf(callbackClass)) { _, method, args ->
+            val cb = Proxy.newProxyInstance(callbackClass.classLoader, arrayOf(callbackClass)) { owner, method, args ->
                 if (method.name == "onConnectedClientsChanged") {
                     val list = args?.firstOrNull() as? List<*>
                     main.execute {
-                        clients = list?.size
-                        refresh()
+                        if (listening && softApCallback === owner) {
+                            clients = list?.size
+                            refresh()
+                        }
                     }
                 }
                 null
