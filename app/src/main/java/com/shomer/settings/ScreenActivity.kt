@@ -153,13 +153,17 @@ open class ScreenActivity : Activity(), ScreenHost {
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
-        if (!hasFocus) pressed = null
+        if (!hasFocus) {
+            pressed = null
+            if (::menuSheet.isInitialized) menuSheet.clearPendingKeys()
+        }
         super.onWindowFocusChanged(hasFocus)
     }
 
     override fun onPause() {
         // A release after returning must not complete a press from the old foreground visit.
         pressed = null
+        menuSheet.clearPendingKeys()
         safely("hide") { screen.onHide() }
         super.onPause()
     }
@@ -326,7 +330,7 @@ open class ScreenActivity : Activity(), ScreenHost {
                     return true
                 }
                 Keys.isOk(event.keyCode) -> {
-                    submit()
+                    if (event.repeatCount == 0 && !event.isCanceled) submit()
                     return true
                 }
             }

@@ -25,7 +25,14 @@ class Sheet(context: Context) : FrameLayout(context) {
     private val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(list) }
     private val panel = LinearLayout(context)
-    private var swallowUp: Int? = null
+    private data class KeyPress(val code: Int, val deviceId: Int, val downTime: Long)
+    private var activePress: KeyPress? = null
+    private var swallowUp: KeyPress? = null
+
+    fun clearPendingKeys() {
+        activePress = null
+        swallowUp = null
+    }
 
     var isShowing = false
         private set
@@ -48,6 +55,7 @@ class Sheet(context: Context) : FrameLayout(context) {
     }
 
     fun show(items: List<SheetItem>, title: String? = null) {
+        activePress = null
         this.items = items
         chosen = items.indexOfFirst { it.enabled }.coerceAtLeast(0)
         question.text = title.orEmpty()
@@ -58,6 +66,7 @@ class Sheet(context: Context) : FrameLayout(context) {
     }
 
     fun hide() {
+        activePress = null
         visibility = View.GONE
         isShowing = false
     }
@@ -94,15 +103,21 @@ class Sheet(context: Context) : FrameLayout(context) {
     /** Hands every key to the sheet while it shows; also swallows the key-up of the key that
      *  closed it, so it doesn't reach the page behind. True when the sheet took the event. */
     fun intercept(event: KeyEvent): Boolean {
-        if (!isShowing) {
-            if (event.action == KeyEvent.ACTION_UP && event.keyCode == swallowUp) {
+        val press = KeyPress(event.keyCode, event.deviceId, event.downTime)
+        if (event.action == KeyEvent.ACTION_UP) {
+            if (activePress == press) activePress = null
+            if (swallowUp == press) {
                 swallowUp = null
                 return true
             }
-            return false
+            return isShowing
         }
+        if (!isShowing) return false
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            swallowUp = event.keyCode
+            activePress = null
+            if (event.isCanceled) return true
+            activePress = press
+            swallowUp = press
             when (event.keyCode) {
                 KeyEvent.KEYCODE_BACK, Keys.SOFT_RIGHT -> hide()
                 KeyEvent.KEYCODE_DPAD_UP -> move(-1)
@@ -111,7 +126,7 @@ class Sheet(context: Context) : FrameLayout(context) {
                 in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 -> pick(items.getOrNull(event.keyCode - KeyEvent.KEYCODE_1))
                 KeyEvent.KEYCODE_0 -> pick(items.getOrNull(9))
             }
-        } else if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0) {
+        } else if (event.action == KeyEvent.ACTION_DOWN && !event.isCanceled && activePress == press) {
             when (event.keyCode) {
                 KeyEvent.KEYCODE_DPAD_UP -> move(-1)
                 KeyEvent.KEYCODE_DPAD_DOWN -> move(1)
