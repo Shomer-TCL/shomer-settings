@@ -173,11 +173,14 @@ object Dnd {
 
         companion object {
             fun parse(uri: Uri?): Schedule? {
-                if (uri == null || uri.scheme != "condition" || uri.pathSegments.firstOrNull() != "schedule") return null
+                if (uri == null || uri.scheme != "condition" || uri.authority != "android" ||
+                    uri.pathSegments != listOf("schedule")
+                ) return null
                 fun minutes(text: String?): Int? {
                     val parts = text?.split(".") ?: return null
-                    val h = parts.getOrNull(0)?.toIntOrNull() ?: return null
-                    val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                    if (parts.size != 2) return null
+                    val h = parts[0].toIntOrNull()?.takeIf { it in 0..23 } ?: return null
+                    val m = parts[1].toIntOrNull()?.takeIf { it in 0..59 } ?: return null
                     return h * 60 + m
                 }
                 val days = uri.getQueryParameter("days").orEmpty().split(".").mapNotNull { it.toIntOrNull() }.filter { it in 1..7 }.toSet()
@@ -200,11 +203,11 @@ object Dnd {
         nm(context)?.addAutomaticZenRule(rule)
     }.getOrNull()
 
-    fun update(context: Context, id: String, change: (AutomaticZenRule) -> Unit): Boolean = runCatching {
+    fun update(context: Context, id: String, change: (AutomaticZenRule) -> Boolean): Boolean = runCatching {
         val nm = nm(context) ?: return false
         val rule = nm.getAutomaticZenRule(id) ?: return false
         if (!ours(context, rule)) return false
-        change(rule)
+        if (!change(rule)) return false
         nm.updateAutomaticZenRule(id, rule)
     }.getOrDefault(false)
 
@@ -379,24 +382,29 @@ class DndRuleScreen(private val id: String) : Screen("Schedule") {
     override fun rows(): List<Row> {
         val rule = Dnd.nm(context)?.getAutomaticZenRule(id) ?: return listOf(Row("This schedule is gone"))
         val schedule = Dnd.Schedule.parse(rule.conditionId) ?: return listOf(Row(rule.name ?: "Schedule", "set by another app"))
-        fun put(next: Dnd.Schedule) {
-            if (!Dnd.update(context, id) { it.conditionId = next.uri() }) say("Android didn't change it.")
+        fun put(change: (Dnd.Schedule) -> Dnd.Schedule) {
+            val ok = Dnd.update(context, id) { current ->
+                val latest = Dnd.Schedule.parse(current.conditionId) ?: return@update false
+                current.conditionId = change(latest).uri()
+                true
+            }
+            if (!ok) say("Android didn't change it.")
         }
         return buildList {
             add(Row("Name", rule.name.orEmpty()) {
                 host.ask(FieldRequest("Name", FieldKind.TEXT, rule.name.orEmpty()) { name ->
-                    if (name.isNotBlank() && !Dnd.update(context, id) { it.name = name.trim() }) say("Android didn't change it.")
+                    if (name.isNotBlank() && !Dnd.update(context, id) { it.name = name.trim(); true }) say("Android didn't change it.")
                 })
             })
-            add(Row("On", onOff(rule.isEnabled), adjust = { if (!Dnd.update(context, id) { it.isEnabled = !rule.isEnabled }) say("Android didn't change it.") }))
-            add(Row("Starts", Dnd.clock(context, schedule.start), adjust = { d -> put(schedule.copy(start = (schedule.start + d * 15 + 1440) % 1440)) }))
-            add(Row("Ends", Dnd.clock(context, schedule.end) + if (schedule.end <= schedule.start) " next day" else "", adjust = { d -> put(schedule.copy(end = (schedule.end + d * 15 + 1440) % 1440)) }))
-            add(Row("An alarm ends it", onOff(schedule.endAtAlarm), adjust = { put(schedule.copy(endAtAlarm = !schedule.endAtAlarm)) }))
+            add(Row("On", onOff(rule.isEnabled), adjust = { if (!Dnd.update(context, id) { it.isEnabled = !it.isEnabled; true }) say("Android didn't change it.") }))
+            add(Row("Starts", Dnd.clock(context, schedule.start), adjust = { d -> put { it.copy(start = (it.start + d * 15 + 1440) % 1440) } }))
+            add(Row("Ends", Dnd.clock(context, schedule.end) + if (schedule.end <= schedule.start) " next day" else "", adjust = { d -> put { it.copy(end = (it.end + d * 15 + 1440) % 1440) } }))
+            add(Row("An alarm ends it", onOff(schedule.endAtAlarm), adjust = { put { it.copy(endAtAlarm = !it.endAtAlarm) } }))
             add(header("Days"))
             for (day in 1..7) {
                 val on = day in schedule.days
                 add(Row(java.text.DateFormatSymbols.getInstance().weekdays[day], onOff(on), adjust = {
-                    put(schedule.copy(days = if (on) schedule.days - day else schedule.days + day))
+                    put { it.copy(days = if (day in it.days) it.days - day else it.days + day) }
                 }))
             }
             add(Row("Delete this schedule", "") {
