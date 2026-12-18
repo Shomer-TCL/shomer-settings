@@ -338,9 +338,10 @@ open class ScreenActivity : Activity(), ScreenHost {
      *  tracked, so a long hold can be told apart and the key-up of a key that opened this page
      *  never acts here. The arrows act on the down and repeat while held. */
     private fun handleKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (event.repeatCount == 0) pressed = null
         if (field != null) return super.onKeyDown(keyCode, event)
         if (Keys.isOk(keyCode) || Keys.isMenu(keyCode) || Keys.isBack(keyCode)) {
-            if (event.repeatCount == 0) {
+            if (event.repeatCount == 0 && !event.isCanceled) {
                 event.startTracking()
                 pressed = keyCode
             }
