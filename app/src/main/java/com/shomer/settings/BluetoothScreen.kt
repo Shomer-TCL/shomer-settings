@@ -17,7 +17,11 @@ class BluetoothScreen : Screen("Bluetooth") {
     private var listening = false
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == BluetoothDevice.ACTION_FOUND) {
+            if (!listening) return
+            if (intent.action == BluetoothAdapter.ACTION_STATE_CHANGED && adapter()?.isEnabled != true) {
+                found.clear()
+            }
+            if (intent.action == BluetoothDevice.ACTION_FOUND && adapter()?.isEnabled == true) {
                 @Suppress("DEPRECATION")
                 val device: BluetoothDevice? = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
                 if (device != null && device.bondState == BluetoothDevice.BOND_NONE) found[device.address] = device
@@ -60,6 +64,7 @@ class BluetoothScreen : Screen("Bluetooth") {
             runCatching { context.unregisterReceiver(receiver) }
             listening = false
         }
+        found.clear()
         runCatching { adapter()?.cancelDiscovery() }
     }
 
@@ -87,8 +92,9 @@ class BluetoothScreen : Screen("Bluetooth") {
             found.clear()
             if (!adapter.startDiscovery()) say("Android didn't start looking")
         })
-        found.values.forEach { device ->
+        found.values.filter { it.bondState != BluetoothDevice.BOND_BONDED }.forEach { device ->
             add(Row(device.name ?: device.address, if (device.bondState == BluetoothDevice.BOND_BONDING) "pairing…" else "OK pairs") {
+                if (device.bondState != BluetoothDevice.BOND_NONE) return@Row
                 adapter.cancelDiscovery()
                 if (!device.createBond()) say("Android didn't start pairing")
             })
