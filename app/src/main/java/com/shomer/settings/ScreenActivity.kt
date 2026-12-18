@@ -150,6 +150,8 @@ open class ScreenActivity : Activity(), ScreenHost {
     }
 
     override fun onPause() {
+        // A release after returning must not complete a press from the old foreground visit.
+        pressed = null
         safely("hide") { screen.onHide() }
         super.onPause()
     }
