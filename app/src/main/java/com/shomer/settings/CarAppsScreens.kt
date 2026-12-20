@@ -2,70 +2,102 @@ package com.shomer.settings
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 
 /** One app the car launcher (AARE) can show on the car's screen. */
 data class CarApp(val packageName: String, val label: String, val chosen: Boolean, val nav: Boolean)
 
-/**
- * The car launcher's app list, kept by AARE (net.prototux.aare) and read and changed through its
- * provider, guarded by net.prototux.aare.permission.CAR_APPS (signature|privileged).
- */
-object CarApps {
-    const val PACKAGE = "net.prototux.aare"
-    private val APPS: Uri = Uri.parse("content://net.prototux.aare.carapps/apps")
-    private val STATE: Uri = Uri.parse("content://net.prototux.aare.carapps/state")
-
-    fun installed(context: Context) =
-        runCatching { context.packageManager.getPackageInfo(PACKAGE, 0); true }.getOrDefault(false)
-
-    /** Null when AARE is missing or refused us. */
-    fun list(context: Context): List<CarApp>? = runCatching {
-        context.contentResolver.query(APPS, null, null, null, null)?.use { c ->
-            val p = c.getColumnIndexOrThrow("package")
-            val l = c.getColumnIndexOrThrow("label")
-            val ch = c.getColumnIndexOrThrow("chosen")
-            val n = c.getColumnIndexOrThrow("nav")
-            buildList {
-                while (c.moveToNext()) add(CarApp(c.getString(p), c.getString(l), c.getInt(ch) == 1, c.getInt(n) == 1))
-            }.sortedWith(compareByDescending<CarApp> { it.chosen }.thenBy { it.label.lowercase() })
-        }
-    }.getOrNull()
-
-    fun set(context: Context, packageName: String, chosen: Boolean): Boolean = runCatching {
-        val values = ContentValues().apply { put("package", packageName); put("chosen", chosen) }
-        context.contentResolver.update(APPS, values, null, null)
+/** AARE's privileged app list, addressed only through an authenticated ROM provider. */
+internal object CarApps {
+    fun installed(context: Context): Boolean = runCatching {
+        context.packageManager.getPackageInfo(CarAppsEndpoint.packageName, 0)
         true
     }.getOrDefault(false)
 
-    fun reset(context: Context): Boolean = runCatching { context.contentResolver.delete(APPS, null, null); true }.getOrDefault(false)
-
-    /** "connected to <car>" or "not connected"; empty when unknown. */
-    fun state(context: Context): String = runCatching {
-        context.contentResolver.query(STATE, null, null, null, null)?.use { c ->
-            if (!c.moveToFirst()) return@use ""
-            if (c.getInt(c.getColumnIndexOrThrow("connected")) == 1) {
-                val name = c.getString(c.getColumnIndexOrThrow("head_unit")).orEmpty()
-                if (name.isBlank()) "connected" else "connected to $name"
-            } else "not connected"
+    fun endpoint(context: Context): CarAppsEndpoint? = runCatching {
+        val candidate = CarAppsEndpoint
+        val pm = context.packageManager
+        val provider = pm.resolveContentProvider(candidate.authority, 0) ?: return null
+        candidate.takeIf {
+            it.matchesProvider(
+                provider.packageName,
+                provider.readPermission,
+                provider.writePermission,
+                pm.checkSignatures(context.packageName, it.packageName) == PackageManager.SIGNATURE_MATCH,
+                context.checkSelfPermission(it.permission) == PackageManager.PERMISSION_GRANTED,
+            )
         }
-    }.getOrNull().orEmpty()
+    }.getOrNull()
+
+    private fun uri(endpoint: CarAppsEndpoint, path: String): Uri =
+        Uri.Builder().scheme("content").authority(endpoint.authority).appendPath(path).build()
+
+    /** The same endpoint must still be trusted immediately before and after acquiring its client. */
+    private fun <T> use(
+        context: Context, expected: CarAppsEndpoint?, path: String,
+        block: (android.content.ContentProviderClient, Uri) -> T,
+    ): T? = runCatching {
+        if (expected == null || endpoint(context) != expected) return null
+        val uri = uri(expected, path)
+        context.contentResolver.acquireUnstableContentProviderClient(uri)?.use { client ->
+            if (endpoint(context) != expected) return null
+            block(client, uri)
+        }
+    }.getOrNull()
+
+    /** Null when the selected provider is missing, changed, failed or refused us. */
+    fun list(context: Context, endpoint: CarAppsEndpoint?): List<CarApp>? =
+        use(context, endpoint, "apps") { client, uri ->
+            client.query(uri, null, null, null, null)?.use { c ->
+                val p = c.getColumnIndexOrThrow("package")
+                val l = c.getColumnIndexOrThrow("label")
+                val ch = c.getColumnIndexOrThrow("chosen")
+                val n = c.getColumnIndexOrThrow("nav")
+                buildList {
+                    while (c.moveToNext()) add(CarApp(c.getString(p), c.getString(l), c.getInt(ch) == 1, c.getInt(n) == 1))
+                }.sortedWith(compareByDescending<CarApp> { it.chosen }.thenBy { it.label.lowercase() })
+            }
+        }
+
+    fun set(context: Context, endpoint: CarAppsEndpoint?, packageName: String, chosen: Boolean): Boolean =
+        use(context, endpoint, "apps") { client, uri ->
+            val values = ContentValues().apply { put("package", packageName); put("chosen", chosen) }
+            client.update(uri, values, null, null) > 0
+        } == true
+
+    fun reset(context: Context, endpoint: CarAppsEndpoint?): Boolean =
+        use(context, endpoint, "apps") { client, uri -> client.delete(uri, null, null) > 0 } == true
+
+    fun state(context: Context, endpoint: CarAppsEndpoint?): String =
+        use(context, endpoint, "state") { client, uri ->
+            client.query(uri, null, null, null, null)?.use stateRows@{ c ->
+                if (!c.moveToFirst()) return@stateRows ""
+                if (c.getInt(c.getColumnIndexOrThrow("connected")) == 1) {
+                    val name = c.getString(c.getColumnIndexOrThrow("head_unit")).orEmpty()
+                    if (name.isBlank()) "connected" else "connected to $name"
+                } else "not connected"
+            }
+        }.orEmpty()
 }
 
 /** Which apps the car's screen shows: OK ticks or unticks one. */
 class CarAppsScreen : Screen("Car apps") {
     private var apps: List<CarApp>? = null
+    private var selectedEndpoint: CarAppsEndpoint? = null
 
-    override fun subtitle() = CarApps.state(context).ifEmpty { "apps on the car's screen" }
+    override fun subtitle() = CarApps.state(context, selectedEndpoint).ifEmpty { "apps on the car's screen" }
     override fun hint() = "ok show/hide · ‹ back · * menu"
 
     override fun onShow() {
-        apps = CarApps.list(context)
+        selectedEndpoint = CarApps.endpoint(context)
+        apps = CarApps.list(context, selectedEndpoint)
     }
 
     override fun rows(): List<Row> {
         val list = apps ?: return listOf(Row(if (CarApps.installed(context)) "The car app didn't answer" else "The car app isn't on this phone"))
         if (list.isEmpty()) return listOf(Row("No apps to show"))
+        val boundEndpoint = selectedEndpoint
         return buildList {
             add(header("Shown on the car: ${list.count { it.chosen }}"))
             for (app in list) {
@@ -74,14 +106,14 @@ class CarAppsScreen : Screen("Car apps") {
                     if (app.nav) append(" · navigation")
                 }
                 add(Row(app.label, meta, marked = app.chosen) {
-                    val current = CarApps.list(context)
+                    val current = CarApps.list(context, boundEndpoint)
                     val live = current?.firstOrNull { it.packageName == app.packageName }
                     apps = current
                     when {
                         current == null -> say("the car app didn't answer")
                         live == null -> say("that app is no longer available")
                         live.chosen != app.chosen -> say("that app's setting changed; choose it again")
-                        CarApps.set(context, live.packageName, !live.chosen) -> apps = CarApps.list(context)
+                        CarApps.set(context, boundEndpoint, live.packageName, !live.chosen) -> apps = CarApps.list(context, boundEndpoint)
                         else -> say("the car app didn't allow it")
                     }
                     refresh()
@@ -90,9 +122,15 @@ class CarAppsScreen : Screen("Car apps") {
         }
     }
 
-    override fun menu(): List<Pair<String, () -> Unit>> = if (apps == null) emptyList() else listOf(
-        "Back to the navigation apps only" to {
-            if (CarApps.reset(context)) { apps = CarApps.list(context); refresh(); say("reset") } else say("the car app didn't allow it")
-        },
-    )
+    override fun menu(): List<Pair<String, () -> Unit>> {
+        if (apps == null) return emptyList()
+        val boundEndpoint = selectedEndpoint
+        return listOf("Back to the navigation apps only" to {
+            if (CarApps.reset(context, boundEndpoint)) {
+                apps = CarApps.list(context, boundEndpoint)
+                refresh()
+                say("reset")
+            } else say("the car app didn't allow it")
+        })
+    }
 }

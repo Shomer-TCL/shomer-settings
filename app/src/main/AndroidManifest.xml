@@ -55,11 +55,11 @@
     <!-- The Shomer phone app's call options (flip to answer, record calls...). -->
     <uses-permission android:name="com.shomer.phone.permission.CALL_SETTINGS" />
     <!-- The car launcher's app list (AARE, Car apps page). -->
-    <uses-permission android:name="net.prototux.aare.permission.CAR_APPS" />
+    <uses-permission android:name="com.shomer.aare.permission.CAR_APPS" />
 
     <queries>
         <package android:name="com.shomer.phone" />
-        <package android:name="net.prototux.aare" />
+        <package android:name="com.shomer.aare" />
     </queries>
 
 

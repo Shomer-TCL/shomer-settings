@@ -67,3 +67,11 @@ The Calls page reads and writes the phone app's own options (open the flip to an
 end, record calls, speed dial) through its provider `content://com.shomer.phone.settings/options`,
 guarded by `com.shomer.phone.permission.CALL_SETTINGS` (signature|privileged). Both apps signed
 with the platform key is enough. Needs the phone app from DumberKit-Phone commit 30f6856 or later.
+
+## The Shomer car launcher
+
+AARE is optional. Install the `com.shomer.aare` variant alongside Settings as same-platform-signed ROM apps.
+Settings reads and writes `content://com.shomer.aare.carapps/apps` and reads `content://com.shomer.aare.carapps/state`;
+both operations require `com.shomer.aare.permission.CAR_APPS` (signature|privileged).
+Settings checks the provider owner, both permission names, its grant, and the shared signing identity.
+No other car provider is used. On a fresh image, choose the apps you want in **Car apps**.
