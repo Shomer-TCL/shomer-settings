@@ -46,6 +46,21 @@ class ScreensTest {
     }
 
     @Test
+    fun `navigation repeats keep the same rows while moving focus`() {
+        val activity = launch(Intent(context, ScreenActivity::class.java))
+        val rows = ScreenActivity::class.java.getDeclaredField("rows").apply { isAccessible = true }
+        val initial = rows.get(activity)
+        val before = activity.selected
+        val down = KeyEvent.KEYCODE_DPAD_DOWN
+        assertTrue(activity.onKeyDown(down, KeyEvent(10L, 10L, KeyEvent.ACTION_DOWN, down, 0)))
+        assertTrue(activity.onKeyDown(down, KeyEvent(10L, 20L, KeyEvent.ACTION_DOWN, down, 1)))
+        assertEquals(before + 2, activity.selected)
+        org.junit.Assert.assertSame(initial, rows.get(activity))
+        activity.refresh()
+        org.junit.Assert.assertNotSame(initial, rows.get(activity))
+    }
+
+    @Test
     fun `every page opens without breaking`() {
         val names = Screens.ALL - Screens.APP
         names.forEach { name ->

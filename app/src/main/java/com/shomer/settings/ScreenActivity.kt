@@ -138,6 +138,7 @@ open class ScreenActivity : Activity(), ScreenHost {
                 addView(menuSheet, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             },
         )
+        guardDuplicateTclMenuBar(window.decorView, softBar)
         rows = rowsOf()
         rowListView.notifyDataChanged()
         val start = intent.getIntExtra(EXTRA_ROW, -1).takeIf { it >= 0 } ?: runCatching { screen.initialRow() }.getOrDefault(0)
@@ -203,6 +204,10 @@ open class ScreenActivity : Activity(), ScreenHost {
         val sub = runCatching { screen.subtitle() }.getOrDefault("")
         subtitle.text = sub
         subtitle.visibility = if (sub.isEmpty()) View.GONE else View.VISIBLE
+        renderSelection()
+    }
+
+    private fun renderSelection() {
         messageView.text = message.orEmpty()
         messageView.visibility = if (message.isNullOrEmpty()) View.GONE else View.VISIBLE
         when {
@@ -371,14 +376,19 @@ open class ScreenActivity : Activity(), ScreenHost {
         message = null
         val index = rowListView.selectedIndex
         val row = rows.getOrNull(index)
+        var rowsChanged = false
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> rowListView.moveSelection(-1)
             KeyEvent.KEYCODE_DPAD_DOWN -> rowListView.moveSelection(1)
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                message = null
                 val direction = if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
                 val adjust = row?.adjust
-                if (adjust != null) adjust(direction) else screen.jump(index, direction)?.let(rowListView::setSelectedIndex)
+                if (adjust != null) {
+                    adjust(direction)
+                    rowsChanged = true
+                } else {
+                    screen.jump(index, direction)?.let(rowListView::setSelectedIndex)
+                }
             }
             in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 -> {
                 // A number picks that row of the page (headers not counted), the way the launcher's lists do.
@@ -388,7 +398,10 @@ open class ScreenActivity : Activity(), ScreenHost {
             }
             else -> return super.onKeyDown(keyCode, event)
         }
-        if (!isFinishing) refresh()
+        // Moving focus must not query display, network, storage or usage rows again.
+        if (!isFinishing) {
+            if (rowsChanged) refresh() else renderSelection()
+        }
         return true
     }
 
