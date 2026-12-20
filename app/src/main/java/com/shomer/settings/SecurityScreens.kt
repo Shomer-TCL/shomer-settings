@@ -101,9 +101,8 @@ class LocationScreen : Screen("Location") {
         return listOf(
             Row("Use location", onOff(on), adjust = {
                 // LocationManager.setLocationEnabledForUser: @SystemApi.
-                if (!locked(android.os.UserManager.DISALLOW_CONFIG_LOCATION, android.os.UserManager.DISALLOW_SHARE_LOCATION) &&
-                    !Hidden.run(lm!!, "setLocationEnabledForUser", Hidden.BOOLEAN to !on, UserHandle::class.java to Process.myUserHandle())
-                ) {
+                if (locked(android.os.UserManager.DISALLOW_CONFIG_LOCATION, android.os.UserManager.DISALLOW_SHARE_LOCATION)) return@Row
+                if (lm == null || !Hidden.run(lm, "setLocationEnabledForUser", Hidden.BOOLEAN to !lm.isLocationEnabled, UserHandle::class.java to Process.myUserHandle())) {
                     say("Android didn't change it")
                 }
             }),
@@ -148,15 +147,26 @@ class AccessibilityScreen : Screen("Accessibility") {
         val installed = am.installedAccessibilityServiceList
         if (installed.isEmpty()) return emptyList()
         val resolver = context.contentResolver
-        val enabled = Settings.Secure.getString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+        fun enabledServices() = Settings.Secure.getString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
             .split(':').filter { it.isNotEmpty() }.toSet()
+        val enabled = enabledServices()
         return listOf(header("Services")) + installed.map { service ->
             val id = service.id
             val on = id in enabled
             Row(service.resolveInfo.loadLabel(context.packageManager).toString(), onOff(on), adjust = {
-                val next = if (on) enabled - id else enabled + id
-                Settings.Secure.putString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, next.joinToString(":"))
-                Settings.Secure.putInt(resolver, Settings.Secure.ACCESSIBILITY_ENABLED, if (next.isEmpty()) 0 else 1)
+                if (am.installedAccessibilityServiceList.none { it.id == id }) {
+                    say("That service is no longer available.")
+                    return@Row
+                }
+                val current = enabledServices()
+                val next = if (id in current) current - id else current + id
+                if (!Settings.Secure.putString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, next.joinToString(":"))) {
+                    say("Android didn't change the service list.")
+                    return@Row
+                }
+                if (!Settings.Secure.putInt(resolver, Settings.Secure.ACCESSIBILITY_ENABLED, if (next.isEmpty()) 0 else 1)) {
+                    say("Android changed the service list but didn't update accessibility status.")
+                }
             })
         }
     }

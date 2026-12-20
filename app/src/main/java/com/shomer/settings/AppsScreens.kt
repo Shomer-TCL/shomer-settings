@@ -167,7 +167,7 @@ class AppScreen(private val packageName: String) : Screen("App") {
         }
     }
 
-    /** A step that can't be undone needs OK twice on the same row; any other key disarms it. */
+    /** A step that can't be undone needs OK twice on the same row. */
     private fun confirm(what: String, action: () -> Unit) {
         if (armed == what) {
             armed = null
@@ -175,6 +175,10 @@ class AppScreen(private val packageName: String) : Screen("App") {
         } else {
             armed = what
         }
+    }
+
+    override fun onHide() {
+        armed = null
     }
 
     override fun back(): Boolean {
@@ -214,13 +218,18 @@ class NotificationsScreen : Screen("Notifications") {
                 if (!Notifications.setDnd(context, !dnd)) say("Android didn't change it")
             }) { open(Screens.DND) },
             Row("On the lock screen", onOff(onLock), adjust = {
-                Settings.Secure.putInt(context.contentResolver, "lock_screen_show_notifications", if (onLock) 0 else 1)
+                toggleLockSetting("lock_screen_show_notifications")
             }),
             Row("Their contents when locked", if (private) "shown" else "hidden", adjust = {
-                Settings.Secure.putInt(context.contentResolver, "lock_screen_allow_private_notifications", if (private) 0 else 1)
+                toggleLockSetting("lock_screen_allow_private_notifications")
             }),
             Row("Per app", "Apps → an app → Notifications") { open(Screens.APPS) },
         )
+    }
+
+    private fun toggleLockSetting(key: String) {
+        val next = if (context.secureInt(key, 1) == 1) 0 else 1
+        if (!Settings.Secure.putInt(context.contentResolver, key, next)) say("Android didn't change it")
     }
 }
 

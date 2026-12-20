@@ -41,7 +41,10 @@ object Network {
     fun dataOn(context: Context) = runCatching { telephony(context)?.isDataEnabled == true }.getOrDefault(false)
 
     @Suppress("DEPRECATION")
-    fun setData(context: Context, on: Boolean) = runCatching { telephony(context)?.setDataEnabled(on) }.isSuccess
+    fun setData(context: Context, on: Boolean): Boolean {
+        val manager = telephony(context) ?: return false
+        return runCatching { manager.setDataEnabled(on) }.isSuccess
+    }
 
     fun roamingOn(context: Context) = context.globalInt(Settings.Global.DATA_ROAMING, 0) == 1
 
@@ -101,6 +104,7 @@ class WifiScreen : Screen("Wi-Fi") {
     private var listening = false
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (!listening) return
             reload()
             refresh()
         }
@@ -140,6 +144,7 @@ class WifiScreen : Screen("Wi-Fi") {
     private fun reload() {
         val wifi = Network.wifi(context) ?: return
         if (!wifi.isWifiEnabled) {
+            connecting = null
             networks = emptyList()
             return
         }

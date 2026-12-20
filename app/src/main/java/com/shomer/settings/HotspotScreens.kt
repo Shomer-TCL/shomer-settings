@@ -194,13 +194,21 @@ object Hotspot {
 /** The hotspot and tethering page. */
 class HotspotScreen : Screen("Hotspot & tethering") {
     private var listening = false
-    private var busy: Int? = null
+    private val pendingStarts = mutableMapOf<Int, Any>()
+    private val unconfirmedStarts = mutableSetOf<Int>()
+
+    private fun observeOn(type: Int, on: Boolean): Boolean {
+        if (on) {
+            pendingStarts.remove(type)
+            unconfirmedStarts.remove(type)
+        }
+        return on
+    }
     private var clients: Int? = null
     private var softApCallback: Any? = null
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            busy = null
-            refresh()
+            if (listening) refresh()
         }
     }
 
@@ -236,12 +244,14 @@ class HotspotScreen : Screen("Hotspot & tethering") {
         try {
             val callbackClass = Class.forName("android.net.wifi.WifiManager\$SoftApCallback")
             val main = context.mainExecutor
-            val cb = Proxy.newProxyInstance(callbackClass.classLoader, arrayOf(callbackClass)) { _, method, args ->
+            val cb = Proxy.newProxyInstance(callbackClass.classLoader, arrayOf(callbackClass)) { owner, method, args ->
                 if (method.name == "onConnectedClientsChanged") {
                     val list = args?.firstOrNull() as? List<*>
                     main.execute {
-                        clients = list?.size
-                        refresh()
+                        if (listening && softApCallback === owner) {
+                            clients = list?.size
+                            refresh()
+                        }
                     }
                 }
                 null
@@ -260,13 +270,14 @@ class HotspotScreen : Screen("Hotspot & tethering") {
         }
         val config = Hotspot.config(context)
         val state = Hotspot.apState(context)
-        val on = state == Hotspot.AP_ENABLED
+        val on = observeOn(Hotspot.WIFI, state == Hotspot.AP_ENABLED)
         val security = Hotspot.security(config)
         val password = Hotspot.passphrase(config)
         add(header("Wi-Fi hotspot"))
         add(Row("Wi-Fi hotspot", when {
-            busy == Hotspot.WIFI || state == Hotspot.AP_ENABLING -> "turning on…"
             on -> "on"
+            Hotspot.WIFI in pendingStarts || state == Hotspot.AP_ENABLING -> "turning on…"
+            Hotspot.WIFI in unconfirmedStarts -> "Android didn't confirm"
             else -> "off"
         }, adjust = { toggle(Hotspot.WIFI, on) }))
         if (on) add(Row("Connected devices", clients?.let { if (it == 1) "1 device" else "$it devices" } ?: "—"))
@@ -327,17 +338,23 @@ class HotspotScreen : Screen("Hotspot & tethering") {
             }))
         }
         add(header("Tethering"))
-        val usb = Hotspot.usbOn(context)
+        val usb = observeOn(Hotspot.USB, Hotspot.usbOn(context))
         add(Row("USB tethering", when {
-            busy == Hotspot.USB -> "turning on…"
             usb -> "on"
+            Hotspot.USB in pendingStarts -> "turning on…"
+            Hotspot.USB in unconfirmedStarts -> "Android didn't confirm"
             !Hotspot.usbConnected(context) -> "connect a USB cable first"
             else -> "off"
         }, adjust = {
             if (!usb && !Hotspot.usbConnected(context)) say("Connect the phone to a computer by USB first.") else toggle(Hotspot.USB, usb)
         }))
-        val bt = Hotspot.bluetoothOn(context)
-        add(Row("Bluetooth tethering", if (busy == Hotspot.BLUETOOTH) "turning on…" else onOff(bt), adjust = { toggle(Hotspot.BLUETOOTH, bt) }))
+        val bt = observeOn(Hotspot.BLUETOOTH, Hotspot.bluetoothOn(context))
+        add(Row("Bluetooth tethering", when {
+            bt -> "on"
+            Hotspot.BLUETOOTH in pendingStarts -> "turning on…"
+            Hotspot.BLUETOOTH in unconfirmedStarts -> "Android didn't confirm"
+            else -> "off"
+        }, adjust = { toggle(Hotspot.BLUETOOTH, bt) }))
         add(Row("Data used", "this month, all apps") { open(Screens.DATA_USAGE) })
     }
 
@@ -361,11 +378,44 @@ class HotspotScreen : Screen("Hotspot & tethering") {
             return
         }
         if (Network.airplane(context)) return say("Airplane mode is on.")
-        busy = type
+        if (type in unconfirmedStarts) {
+            choose("Android didn't confirm. Try turning it on again?", listOf(
+                "Don't retry" to {},
+                "Try again" to { start(type) },
+            ))
+            return
+        }
+        start(type)
+    }
+
+    private fun start(type: Int) {
+        if (!Hotspot.allowed(context)) return
+        val alreadyOn = when (type) {
+            Hotspot.WIFI -> Hotspot.on(context)
+            Hotspot.USB -> Hotspot.usbOn(context)
+            Hotspot.BLUETOOTH -> Hotspot.bluetoothOn(context)
+            else -> return
+        }
+        if (observeOn(type, alreadyOn)) return
+        if (Network.airplane(context) || type in pendingStarts ||
+            (type == Hotspot.WIFI && Hotspot.apState(context) == Hotspot.AP_ENABLING)) return
+        unconfirmedStarts.remove(type)
+        val attempt = Any()
+        pendingStarts[type] = attempt
+        android.os.Handler(context.mainLooper).postDelayed({
+            if (pendingStarts[type] === attempt) {
+                pendingStarts.remove(type)
+                unconfirmedStarts.add(type)
+                if (listening) refresh()
+            }
+        }, 15_000L)
         Hotspot.start(context, type) { ok ->
-            busy = null
-            if (!ok) say("Android didn't turn it on. Is mobile data on?")
-            refresh()
+            if (pendingStarts[type] !== attempt) return@start
+            pendingStarts.remove(type)
+            if (listening) {
+                if (!ok) say("Android didn't turn it on. Is mobile data on?")
+                refresh()
+            }
         }
         refresh()
     }
@@ -376,7 +426,10 @@ class HotspotQrScreen : Screen("Join the hotspot") {
     override fun subtitle() = "point the other phone's camera here"
 
     override fun rows(): List<Row> {
-        val config = Hotspot.config(context) ?: return listOf(Row("Android didn't share the hotspot's settings"))
+        val config = Hotspot.config(context) ?: run {
+            host.showCode(null)
+            return listOf(Row("Android didn't share the hotspot's settings"))
+        }
         val ssid = Hotspot.ssid(config)
         val security = Hotspot.security(config)
         host.showCode(Hotspot.joinCode(ssid, Hotspot.passphrase(config), security, Hotspot.hidden(config)))

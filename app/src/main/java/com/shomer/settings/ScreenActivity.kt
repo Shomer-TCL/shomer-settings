@@ -51,7 +51,10 @@ open class ScreenActivity : Activity(), ScreenHost {
     private lateinit var codeView: android.widget.ImageView
     /** The soft key or OK pressed down here (tracked, xp3-style, so it acts on release and a
      *  hold can do something else); null when the down went to something else. */
-    private var pressed: Int? = null
+    private data class KeyPress(val code: Int, val deviceId: Int, val downTime: Long)
+    private var pressed: KeyPress? = null
+
+    private fun KeyEvent.press(code: Int) = KeyPress(code, deviceId, downTime)
 
     override val context: Context get() = this
 
@@ -68,6 +71,9 @@ open class ScreenActivity : Activity(), ScreenHost {
         StockSettings.hideLauncherEntry(this)
         val (name, arg) = pageFor(intent)
         screen = Screens.create(name, arg).also { it.host = this }
+        (screen as? SearchScreen)?.let { search ->
+            (savedInstanceState?.getString(EXTRA_SEARCH_QUERY) ?: intent.getStringExtra(EXTRA_SEARCH_QUERY))?.let(search::restoreQuery)
+        }
 
         window.statusBarColor = Look.BG
         window.navigationBarColor = Look.BG
@@ -143,13 +149,29 @@ open class ScreenActivity : Activity(), ScreenHost {
     protected open fun pageFor(intent: Intent): Pair<String, String?> =
         intent.getStringExtra(EXTRA_SCREEN)?.let { it to intent.getStringExtra(EXTRA_ARG) } ?: Screens.forIntent(intent)
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        (screen as? SearchScreen)?.let { outState.putString(EXTRA_SEARCH_QUERY, it.query) }
+    }
+
     override fun onResume() {
         super.onResume()
         safely("show") { screen.onShow() }
         refresh()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        if (!hasFocus) {
+            pressed = null
+            if (::menuSheet.isInitialized) menuSheet.clearPendingKeys()
+        }
+        super.onWindowFocusChanged(hasFocus)
+    }
+
     override fun onPause() {
+        // A release after returning must not complete a press from the old foreground visit.
+        pressed = null
+        menuSheet.clearPendingKeys()
         safely("hide") { screen.onHide() }
         super.onPause()
     }
@@ -271,6 +293,7 @@ open class ScreenActivity : Activity(), ScreenHost {
         val again = Intent(intent).setComponent(ComponentName(this, javaClass))
             .putExtra(EXTRA_ROW, rowListView.selectedIndex)
             .putExtra(EXTRA_MESSAGE, message)
+        (screen as? SearchScreen)?.let { again.putExtra(EXTRA_SEARCH_QUERY, it.query) }
         relaunch(again)
     }
 
@@ -301,13 +324,22 @@ open class ScreenActivity : Activity(), ScreenHost {
                 } else if (event.keyCode == Keys.SOFT_RIGHT) {
                     // The right soft key deletes a letter, as the phone's own fields do.
                     val t = input.text
-                    val at = input.selectionStart.coerceAtLeast(1)
-                    t.delete(at - 1, at)
+                    val anchor = input.selectionStart
+                    val focus = input.selectionEnd
+                    if (anchor < 0 || focus < 0) return true
+                    val start = minOf(anchor, focus).coerceAtMost(t.length)
+                    val end = maxOf(anchor, focus).coerceAtMost(t.length)
+                    if (start < end) {
+                        t.delete(start, end)
+                    } else {
+                        if (start == 0) return true
+                        t.delete(Character.offsetByCodePoints(t, start, -1), start)
+                    }
                     render()
                     return true
                 }
                 Keys.isOk(event.keyCode) -> {
-                    submit()
+                    if (event.repeatCount == 0 && !event.isCanceled) submit()
                     return true
                 }
             }
@@ -327,11 +359,12 @@ open class ScreenActivity : Activity(), ScreenHost {
      *  tracked, so a long hold can be told apart and the key-up of a key that opened this page
      *  never acts here. The arrows act on the down and repeat while held. */
     private fun handleKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (event.repeatCount == 0) pressed = null
         if (field != null) return super.onKeyDown(keyCode, event)
         if (Keys.isOk(keyCode) || Keys.isMenu(keyCode) || Keys.isBack(keyCode)) {
-            if (event.repeatCount == 0) {
+            if (event.repeatCount == 0 && !event.isCanceled) {
                 event.startTracking()
-                pressed = keyCode
+                pressed = event.press(keyCode)
             }
             return true
         }
@@ -360,7 +393,7 @@ open class ScreenActivity : Activity(), ScreenHost {
     }
 
     override fun onKeyLongPress(keyCode: Int, event: KeyEvent): Boolean {
-        if (pressed == keyCode && Keys.isBack(keyCode)) {
+        if (!event.isCanceled && pressed == event.press(keyCode) && Keys.isBack(keyCode)) {
             // Holding Back leaves Settings for the home screen.
             pressed = null
             finishAffinity()
@@ -370,7 +403,7 @@ open class ScreenActivity : Activity(), ScreenHost {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (pressed != keyCode) return super.onKeyUp(keyCode, event)
+        if (pressed != event.press(keyCode)) return super.onKeyUp(keyCode, event)
         pressed = null
         if (event.isCanceled) return true
         try {
@@ -420,6 +453,7 @@ open class ScreenActivity : Activity(), ScreenHost {
         const val EXTRA_ARG = "com.shomer.settings.ARG"
         private const val EXTRA_ROW = "com.shomer.settings.ROW"
         private const val EXTRA_MESSAGE = "com.shomer.settings.MESSAGE"
+        private const val EXTRA_SEARCH_QUERY = "com.shomer.settings.SEARCH_QUERY"
         private const val REQUEST_BASE = 900
 
         fun intentFor(context: Context, name: String, arg: String? = null): Intent =

@@ -107,14 +107,14 @@ object Keyboard {
     }.getOrDefault(false)
 
     /** Turns on the keyboard [id] and makes it the one in use. */
-    fun use(context: Context, id: String) {
+    fun use(context: Context, id: String): Boolean {
         val resolver = context.contentResolver
         val enabled = Settings.Secure.getString(resolver, Settings.Secure.ENABLED_INPUT_METHODS).orEmpty()
             .split(':').filter { it.isNotEmpty() }
-        if (enabled.none { it.substringBefore(';') == id }) {
-            Settings.Secure.putString(resolver, Settings.Secure.ENABLED_INPUT_METHODS, (enabled + id).joinToString(":"))
-        }
-        Settings.Secure.putString(resolver, Settings.Secure.DEFAULT_INPUT_METHOD, id)
+        if (enabled.none { it.substringBefore(';') == id } &&
+            !Settings.Secure.putString(resolver, Settings.Secure.ENABLED_INPUT_METHODS, (enabled + id).joinToString(":"))
+        ) return false
+        return Settings.Secure.putString(resolver, Settings.Secure.DEFAULT_INPUT_METHOD, id)
     }
 }
 
@@ -142,7 +142,9 @@ class KeyboardScreen : Screen("Keyboard") {
             methods.forEach { method ->
                 val label = method.loadLabel(context.packageManager).toString()
                 add(Row(label, method.packageName, marked = method.id == current) {
-                    if (method.id != current) Keyboard.use(context, method.id)
+                    if (method.id != Keyboard.current(context) && !Keyboard.use(context, method.id)) {
+                        say("Android didn't change the keyboard.")
+                    }
                 })
             }
         }
@@ -165,10 +167,17 @@ class LayoutsScreen : Screen("Layouts") {
         val on = layouts.filter { it.enabled }.map { it.id }.toSet()
         return layouts.map { layout ->
             Row(layout.name, Locale.forLanguageTag(layout.localeTag).getDisplayName(Locale.ENGLISH), marked = layout.id in on) {
-                val next = if (layout.id in on) on - layout.id else on + layout.id
+                val live = Keyboard.layouts(context)
+                if (live.none { it.id == layout.id && it.localeTag == layout.localeTag }) {
+                    layouts = live
+                    say("That layout is no longer available.")
+                    return@Row
+                }
+                val enabled = live.filter { it.enabled }.map { it.id }.toSet()
+                val next = if (layout.id in enabled) enabled - layout.id else enabled + layout.id
                 when {
                     next.isEmpty() -> say("at least one layout stays on")
-                    !Keyboard.setLayouts(context, layouts.map { it.id }.filter { it in next }) -> say("K9 didn't take it")
+                    !Keyboard.setLayouts(context, live.map { it.id }.filter { it in next }) -> say("K9 didn't take it")
                     else -> layouts = Keyboard.layouts(context)
                 }
             }
@@ -177,7 +186,7 @@ class LayoutsScreen : Screen("Layouts") {
 
     override fun initialRow() = layouts.indexOfFirst { it.enabled }.coerceAtLeast(0)
 
-    override fun jump(from: Int, direction: Int) = jumpByKey(layouts.map { it.name.first().uppercaseChar() }, from, direction)
+    override fun jump(from: Int, direction: Int) = jumpByKey(layouts.map { it.name.firstOrNull()?.uppercaseChar() }, from, direction)
 }
 
 // ── Date and time ───────────────────────────────────────────────────────────────────────────
@@ -212,13 +221,22 @@ object DateTime {
 
     fun summary(context: Context) = format("EEE d MMM, HH:mm") + if (context.globalInt(Settings.Global.AUTO_TIME, 1) == 1) " · automatic" else ""
 
-    fun setZone(context: Context, id: String) {
-        context.getSystemService(AlarmManager::class.java)?.setTimeZone(id)
-        TimeZone.setDefault(TimeZone.getTimeZone(id))
+    fun setZone(context: Context, id: String): Boolean {
+        val alarm = context.getSystemService(AlarmManager::class.java) ?: return false
+        return runCatching {
+            val resolver = context.contentResolver
+            if (context.globalInt(Settings.Global.AUTO_TIME_ZONE, 1) != 0 &&
+                !Settings.Global.putInt(resolver, Settings.Global.AUTO_TIME_ZONE, 0)
+            ) return@runCatching false
+            alarm.setTimeZone(id)
+            TimeZone.setDefault(TimeZone.getTimeZone(id))
+            true
+        }.getOrDefault(false)
     }
 
-    fun setTime(context: Context, millis: Long) {
-        context.getSystemService(AlarmManager::class.java)?.setTime(millis)
+    fun setTime(context: Context, millis: Long): Boolean {
+        val alarm = context.getSystemService(AlarmManager::class.java) ?: return false
+        return runCatching { alarm.setTime(millis) }.isSuccess
     }
 }
 
@@ -242,7 +260,14 @@ class DateTimeScreen : Screen("Date and time") {
         }
     }
 
-    private fun shift(by: Long) = if (locked(android.os.UserManager.DISALLOW_CONFIG_DATE_TIME)) Unit else DateTime.setTime(context, System.currentTimeMillis() + by)
+    private fun shift(by: Long) {
+        if (locked(android.os.UserManager.DISALLOW_CONFIG_DATE_TIME)) return
+        if (context.globalInt(Settings.Global.AUTO_TIME, 1) != 0) {
+            say("Automatic date and time is on.")
+        } else if (!DateTime.setTime(context, System.currentTimeMillis() + by)) {
+            say("Android didn't change the time.")
+        }
+    }
 
     private companion object {
         const val MINUTE = 60_000L
@@ -259,9 +284,9 @@ class ZonesScreen : Screen("Time zone") {
 
     override fun rows() = zones.map { zone ->
         Row("${zone.offsetLabel} · ${zone.city}", zone.region, marked = zone.id == TimeZone.getDefault().id) {
-            Settings.Global.putInt(context.contentResolver, Settings.Global.AUTO_TIME_ZONE, 0)
-            DateTime.setZone(context, zone.id)
-            host.close()
+            if (locked(android.os.UserManager.DISALLOW_CONFIG_DATE_TIME)) return@Row
+            if (DateTime.setZone(context, zone.id)) host.close()
+            else say("Android didn't change the time zone. Check Automatic time zone.")
         }
     }
 
@@ -292,6 +317,11 @@ class ResetScreen : Screen("Reset") {
                 else -> "OK once more: this can't be undone"
             },
         ) {
+            if (Protect.managed(context) || Protect.blocked(context, android.os.UserManager.DISALLOW_FACTORY_RESET)) {
+                presses = 0
+                say("Erasing is turned off")
+                return@Row
+            }
             presses++
             if (presses >= 3) {
                 presses = 0
@@ -304,6 +334,10 @@ class ResetScreen : Screen("Reset") {
             }
         },
     )
+
+    override fun onHide() {
+        presses = 0
+    }
 
     override fun back(): Boolean {
         if (presses == 0) return false

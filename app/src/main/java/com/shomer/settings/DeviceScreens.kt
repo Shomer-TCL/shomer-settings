@@ -87,8 +87,13 @@ class SoundScreen : Screen("Sound & vibration") {
                 .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false)
             host.startForResult(pick) { result, data ->
                 if (result == android.app.Activity.RESULT_OK) {
+                    val key = RingtoneManager.EXTRA_RINGTONE_PICKED_URI
+                    if (data == null || !data.hasExtra(key)) {
+                        say("Android didn't return a sound choice.")
+                        return@startForResult
+                    }
                     @Suppress("DEPRECATION")
-                    val chosen: Uri? = data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+                    val chosen: Uri? = data.getParcelableExtra(key)
                     RingtoneManager.setActualDefaultRingtoneUri(context, type, chosen)
                 }
             }
@@ -146,13 +151,18 @@ class DisplayScreen : Screen("Display") {
             Row("Screen off after", Display.timeoutText(timeout), adjust = { direction ->
                 if (locked(android.os.UserManager.DISALLOW_CONFIG_SCREEN_TIMEOUT)) return@Row
                 val list = Display.TIMEOUTS
-                val at = list.indexOfFirst { it >= timeout }.let { if (it < 0) list.lastIndex else it }
-                Settings.System.putInt(resolver, Settings.System.SCREEN_OFF_TIMEOUT, list[(at + direction).coerceIn(0, list.lastIndex)])
+                val current = context.systemInt(Settings.System.SCREEN_OFF_TIMEOUT, 30_000)
+                val next = if (direction > 0) list.firstOrNull { it > current } else list.lastOrNull { it < current }
+                if (next != null && !Settings.System.putInt(resolver, Settings.System.SCREEN_OFF_TIMEOUT, next)) {
+                    say("Android didn't change it")
+                }
             }),
             Row("Dark theme", onOff(dark), adjust = {
                 // UiModeManager.setNightMode needs MODIFY_DAY_NIGHT_MODE, which Settings holds.
-                runCatching { uiMode?.nightMode = if (dark) UiModeManager.MODE_NIGHT_NO else UiModeManager.MODE_NIGHT_YES }
-                    .onFailure { say("Android didn't change the theme") }
+                if (uiMode == null || runCatching {
+                        uiMode.nightMode = if (uiMode.nightMode == UiModeManager.MODE_NIGHT_YES) UiModeManager.MODE_NIGHT_NO else UiModeManager.MODE_NIGHT_YES
+                    }.isFailure
+                ) say("Android didn't change the theme")
             }),
             Row("Night Light", NightLight.summary(context), adjust = { if (!NightLight.set(context, !NightLight.on(context))) say("Android didn't change it") }, ok = {
                 open(Screens.NIGHT_LIGHT)
@@ -185,7 +195,9 @@ class BatteryScreen : Screen("Battery") {
         return listOf(
             Row("Charge", if (level >= 0) "${bar(level, 100, 10).substringBefore("  ")}  $level %" + if (charging) " · charging" else "" else "unknown"),
             Row("Battery saver", onOff(saver), adjust = {
-                if (Hidden.call(power!!, "setPowerSaveModeEnabled", Hidden.BOOLEAN to !saver) as? Boolean != true) say("Android didn't change it")
+                if (power == null || Hidden.call(power, "setPowerSaveModeEnabled", Hidden.BOOLEAN to !power.isPowerSaveMode) as? Boolean != true) {
+                    say("Android didn't change it")
+                }
             }),
             Row("Percentage in the status bar", onOff(percent), adjust = {
                 Settings.System.putInt(context.contentResolver, "status_bar_show_battery_percent", if (percent) 0 else 1)
