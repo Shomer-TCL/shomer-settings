@@ -140,5 +140,12 @@
             </intent-filter>
         </activity>
 
+        <!-- In-app page launches (EXTRA_SCREEN) come through this alias. It is not exported, so
+             another app can't open a page by name; ScreenActivity reads EXTRA_SCREEN only from it. -->
+        <activity-alias
+            android:name=".PageActivity"
+            android:targetActivity=".ScreenActivity"
+            android:exported="false" />
+
     </application>
 </manifest>
