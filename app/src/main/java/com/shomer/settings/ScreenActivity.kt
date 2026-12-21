@@ -146,9 +146,11 @@ open class ScreenActivity : Activity(), ScreenHost {
         render()
     }
 
-    /** The page an intent opens: [EXTRA_SCREEN], or an `android.settings.*` action's. */
+    /** The page an intent opens: [EXTRA_SCREEN] (only through this app's own [PAGE_ALIAS]), or an
+     *  `android.settings.*` action's. */
     protected open fun pageFor(intent: Intent): Pair<String, String?> =
-        intent.getStringExtra(EXTRA_SCREEN)?.let { it to intent.getStringExtra(EXTRA_ARG) } ?: Screens.forIntent(intent)
+        intent.getStringExtra(EXTRA_SCREEN)?.takeIf { intent.component?.className == PAGE_ALIAS }
+            ?.let { it to intent.getStringExtra(EXTRA_ARG) } ?: Screens.forIntent(intent)
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -295,7 +297,8 @@ open class ScreenActivity : Activity(), ScreenHost {
     }
 
     private fun restart() {
-        val again = Intent(intent).setComponent(ComponentName(this, javaClass))
+        // Keep the alias (if it came that way), so the page named in EXTRA_SCREEN still opens.
+        val again = Intent(intent).setComponent(intent.component ?: ComponentName(this, javaClass))
             .putExtra(EXTRA_ROW, rowListView.selectedIndex)
             .putExtra(EXTRA_MESSAGE, message)
         (screen as? SearchScreen)?.let { again.putExtra(EXTRA_SEARCH_QUERY, it.query) }
@@ -469,7 +472,10 @@ open class ScreenActivity : Activity(), ScreenHost {
         private const val EXTRA_SEARCH_QUERY = "com.shomer.settings.SEARCH_QUERY"
         private const val REQUEST_BASE = 900
 
+        /** The non-exported alias of this activity (manifest): the only way in for [EXTRA_SCREEN]. */
+        const val PAGE_ALIAS = "com.shomer.settings.PageActivity"
+
         fun intentFor(context: Context, name: String, arg: String? = null): Intent =
-            Intent(context, ScreenActivity::class.java).putExtra(EXTRA_SCREEN, name).putExtra(EXTRA_ARG, arg)
+            Intent().setClassName(context, PAGE_ALIAS).putExtra(EXTRA_SCREEN, name).putExtra(EXTRA_ARG, arg)
     }
 }
