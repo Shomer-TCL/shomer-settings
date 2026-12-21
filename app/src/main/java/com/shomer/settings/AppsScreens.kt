@@ -84,14 +84,39 @@ class AppsScreen : Screen("Apps") {
 
     override fun subtitle() = "${apps.size} apps" + if (showSystem) ", system apps included" else ""
 
-    override fun onShow() {
-        apps = Apps.list(context, showSystem)
+    /** Apps.list loads every label: done off the main thread; a newer load or onHide drops an older one. */
+    private var loads = 0
+    private var loading = false
+
+    override fun onShow() = load()
+
+    override fun onHide() {
+        loads++
+        loading = false
+    }
+
+    private fun load() {
+        val load = ++loads
+        val app = context.applicationContext
+        val system = showSystem
+        val main = android.os.Handler(app.mainLooper)
+        loading = true
+        Thread({
+            val list = runCatching { Apps.list(app, system) }.getOrDefault(emptyList())
+            main.post {
+                if (load != loads) return@post
+                apps = list
+                loading = false
+                refresh()
+            }
+        }, "settings-apps").start()
     }
 
     override fun rows(): List<Row> = buildList {
         // No link to Android's permission manager: from there anyone could take permissions away
         // from the filter or the MDM. Each app's own page has its permissions (Protect guards those).
         add(header("All apps"))
+        if (loading && apps.isEmpty()) add(Row("Loading apps…"))
         apps.forEach { app ->
             add(Row(app.label, listOfNotNull(app.packageName, if (!app.enabled) "turned off" else null).joinToString(" · ")) {
                 open(Screens.APP, app.packageName)
@@ -105,7 +130,7 @@ class AppsScreen : Screen("Apps") {
     override fun menu() = listOf(
         (if (showSystem) "Hide system apps" else "Show system apps") to {
             showSystem = !showSystem
-            apps = Apps.list(context, showSystem)
+            load()
         },
     )
 }
