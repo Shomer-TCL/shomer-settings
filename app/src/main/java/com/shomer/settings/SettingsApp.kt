@@ -23,6 +23,8 @@ class SettingsApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // every activity, the core library's too: TCL's MenuBar never shows
+        TclMenuBar.install(this)
         if (getSystemService(UserManager::class.java)?.isUserUnlocked == true) DeviceStorage.moveFrom(this)
         Nine.init(
             NineApp(

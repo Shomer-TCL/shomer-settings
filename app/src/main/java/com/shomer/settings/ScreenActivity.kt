@@ -138,7 +138,8 @@ open class ScreenActivity : Activity(), ScreenHost {
                 addView(menuSheet, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             },
         )
-        guardDuplicateTclMenuBar(window.decorView, softBar)
+        // TCL's MenuBar: always hidden (feature 15 was asked for before onCreate by SettingsApp)
+        TclMenuBar.afterContent(this)
         rows = rowsOf()
         rowListView.notifyDataChanged()
         val start = intent.getIntExtra(EXTRA_ROW, -1).takeIf { it >= 0 } ?: runCatching { screen.initialRow() }.getOrDefault(0)
