@@ -119,6 +119,50 @@ class ScreensTest {
     }
 
     @Test
+    fun `the Favorites button opens nothing until an app is chosen`() {
+        assertEquals("nothing", FavoritesButton.summary(context))
+        assertTrue(FavoritesButton.choose(context, context.packageName))
+        assertEquals(context.packageName, Settings.Secure.getString(context.contentResolver, "shomer_favorites_app"))
+        assertTrue(FavoritesButton.choose(context, null))
+        assertNull(FavoritesButton.chosen(context))
+        assertEquals(Screens.FAVORITES, SearchIndex.find("favorites").first().page)
+    }
+
+    @Test
+    fun `the Favorites list offers only apps the phone lets the user open`() {
+        fun install(name: String, enabled: Boolean = true, browser: Boolean = false) {
+            val component = android.content.ComponentName(name, "$name.Main")
+            val packages = shadowOf(context.packageManager)
+            packages.installPackage(android.content.pm.PackageInfo().apply {
+                packageName = name
+                applicationInfo = android.content.pm.ApplicationInfo().apply {
+                    packageName = name
+                    this.enabled = enabled
+                    nonLocalizedLabel = name
+                }
+            })
+            packages.addActivityIfNotPresent(component)
+            packages.addIntentFilterForActivity(component, android.content.IntentFilter(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+            })
+            if (browser) packages.addIntentFilterForActivity(component, android.content.IntentFilter(Intent.ACTION_VIEW).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+                addDataScheme("http")
+            })
+        }
+        install("com.shomer.music")
+        install("com.android.settings")
+        install("com.android.chrome")
+        install("org.example.web", browser = true)
+        install("org.example.off", enabled = false)
+        val offered = FavoritesButton.apps(context).map { it.packageName }
+        assertTrue("$offered", "com.shomer.music" in offered)
+        listOf("com.android.settings", "com.android.chrome", "org.example.web", "org.example.off").forEach {
+            assertFalse("$it offered", it in offered)
+        }
+    }
+
+    @Test
     fun `the data month starts on its day, or that day last month`() {
         val now = java.util.Calendar.getInstance().apply { set(2026, java.util.Calendar.DECEMBER, 6, 12, 0, 0) }
         val start = java.util.Calendar.getInstance().apply { timeInMillis = DataUsage.cycleStart(10, now) }

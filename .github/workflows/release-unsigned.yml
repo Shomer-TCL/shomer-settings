@@ -8,10 +8,10 @@ on:
     inputs:
       tag:
         description: Tag the release will get when it is published
-        default: 'v0.1.0'
+        default: 'v0.1.2'
       title:
         description: Release title
-        default: '0.1.0'
+        default: '0.1.2'
 
 permissions:
   contents: write
@@ -55,7 +55,7 @@ jobs:
           ls -l "$apk"
           api="https://api.github.com/repos/$GITHUB_REPOSITORY"
           body=$(jq -n --arg t "$TAG" --arg n "$TITLE" --arg c "$GITHUB_SHA" \
-            '{tag_name: $t, name: $n, target_commitish: $c, body: "First release.", draft: true, prerelease: false}')
+            '{tag_name: $t, name: $n, target_commitish: $c, body: "Keypad & flip has a new choice: which app the Favorites button opens. It is nothing until you choose.", draft: true, prerelease: false}')
           id=$(curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "$api/releases" -d "$body" | jq -r .id)
           curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/vnd.android.package-archive" \

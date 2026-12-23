@@ -36,6 +36,7 @@ class KeypadScreen : Screen("Keypad & flip") {
             { Settings.System.putInt(resolver, LOCK_SOUNDS, if (it) 1 else 0) }))
         add(toggle("Power key ends a call", { context.secureInt(POWER_IN_CALL, 1) == 2 },
             { Settings.Secure.putInt(resolver, POWER_IN_CALL, if (it) 2 else 1) }, on = "yes", off = "no"))
+        add(Row("Favorites button opens", FavoritesButton.summary(context)) { open(Screens.FAVORITES) })
         add(Row("Typing", Keyboard.summary(context)) { open(Screens.KEYBOARD) })
         add(header("The flip"))
         add(Row("Answer, end and outer screen", "open to answer, close to end") { open(Screens.CALLS) })
@@ -105,6 +106,7 @@ object SearchIndex {
         SearchEntry("Notifications", Screens.NOTIFICATIONS, "alerts lock screen"),
         SearchEntry("Sound", Screens.SOUND, "volume ringtone vibrate silent alarm"),
         SearchEntry("Keypad & flip", Screens.KEYPAD, "keys key sounds vibration power key lock sound charging"),
+        SearchEntry("Favorites button", Screens.FAVORITES, "favourites key shortcut opens app star"),
         SearchEntry("Display", Screens.DISPLAY, "brightness screen timeout dark theme text size"),
         SearchEntry("Night Light", Screens.NIGHT_LIGHT, "blue light warm evening"),
         SearchEntry("Battery", Screens.BATTERY, "saver percentage power"),

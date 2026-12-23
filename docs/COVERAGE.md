@@ -23,7 +23,7 @@ an MDM) covers asks first and says "locked on this phone" instead of changing it
 | Notifications | Do not disturb, the lock screen and its contents, per-app (on the app's page) |
 | Do not disturb | on/off, what it silences, for how long, who can still reach you (calls, repeat callers, messages, conversations, starred contacts), sounds that still play, how silenced notifications show, schedules (name, times, days, an alarm ends it, delete) |
 | Sound & vibration | ring / vibrate / silent, five volumes, ringtone, notification and alarm sounds, vibrate when ringing, keypad tones |
-| Keypad & flip | key sounds, key vibration, dial pad tones, lock and unlock sound, power key ends a call, typing, the flip's call options, charging sound |
+| Keypad & flip | key sounds, key vibration, dial pad tones, lock and unlock sound, power key ends a call, which app the Favorites button opens, typing, the flip's call options, charging sound |
 | Display | brightness, adaptive brightness, screen timeout, dark theme, Night Light, auto-rotate, text size, stay on while charging |
 | Battery | charge, Battery saver, percentage in the status bar |
 | Storage | used and free, apps, files |
