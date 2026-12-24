@@ -1,6 +1,5 @@
 package com.shomer.settings
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -25,17 +24,22 @@ import com.shomer.settings.ui.SheetItem
 import com.shomer.settings.ui.SoftBar
 import life.furrer.nine.core.ui.RowBinder
 import life.furrer.nine.core.ui.RowListView
-import life.furrer.nine.core.ui.relaunch
 
 /**
  * Every page of Settings, one activity each: the page's title, what it's for, its rows, and -
  * when a page asks for a password, a PIN or a name - a field under them. Which page comes from
  * [EXTRA_SCREEN] (and [EXTRA_ARG]), or, for an `android.settings.*` intent from another app or
- * the system, from [Screens.forIntent].
+ * the system, from [Screens.forIntent]. Opened from outside it is a new visit in a task of its
+ * own (documentLaunchMode, manifest) or, when the caller wants a result, in the caller's;
+ * [OneCopy] closes the visit before it.
  */
 open class ScreenActivity : Activity(), ScreenHost {
 
     protected lateinit var screen: Screen
+    /** The page shown here and its argument. */
+    internal lateinit var page: Pair<String, String?>
+        private set
+    private var visit = 0
     private var rows: List<Row> = emptyList()
     private var field: FieldRequest? = null
     private var message: String? = null
@@ -69,8 +73,18 @@ open class ScreenActivity : Activity(), ScreenHost {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         StockSettings.hideLauncherEntry(this)
-        val (name, arg) = pageFor(intent)
-        screen = Screens.create(name, arg).also { it.host = this }
+        page = pageFor(intent)
+        visit = savedInstanceState?.getInt(EXTRA_VISIT)
+            ?: intent.getIntExtra(EXTRA_VISIT, 0).takeIf { it != 0 && inside(intent) }
+            ?: OneCopy.begin(this)
+        if (visit != OneCopy.current(this)) {
+            // An older copy, brought back after Android had closed this process: never shown.
+            finish()
+            overridePendingTransition(0, 0)
+            return
+        }
+        OneCopy.add(this)
+        screen = Screens.create(page.first, page.second).also { it.host = this }
         (screen as? SearchScreen)?.let { search ->
             (savedInstanceState?.getString(EXTRA_SEARCH_QUERY) ?: intent.getStringExtra(EXTRA_SEARCH_QUERY))?.let(search::restoreQuery)
         }
@@ -147,14 +161,35 @@ open class ScreenActivity : Activity(), ScreenHost {
         render()
     }
 
-    /** The page an intent opens: [EXTRA_SCREEN] (only through this app's own [PAGE_ALIAS]), or an
+    /** The page an intent opens: [EXTRA_SCREEN] (only through this app's own [PageActivity]), or an
      *  `android.settings.*` action's. */
     protected open fun pageFor(intent: Intent): Pair<String, String?> =
-        intent.getStringExtra(EXTRA_SCREEN)?.takeIf { intent.component?.className == PAGE_ALIAS }
+        intent.getStringExtra(EXTRA_SCREEN)?.takeIf { inside(intent) }
             ?.let { it to intent.getStringExtra(EXTRA_ARG) } ?: Screens.forIntent(intent)
+
+    private fun inside(intent: Intent) = intent.component?.className == PageActivity::class.java.name
+
+    /** Opened from outside while already in front, by a caller that asked for no second copy
+     *  (FLAG_ACTIVITY_SINGLE_TOP): the page it wants, as a visit of its own like any other. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        startActivity(Intent(intent).setClass(this, ScreenActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    override fun onDestroy() {
+        OneCopy.remove(this)
+        super.onDestroy()
+    }
+
+    /** Closes this page and what it had opened for a result (Android's uninstall question). */
+    internal fun leave() {
+        results.keys.toList().forEach { finishActivity(it) }
+        finish()
+    }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putInt(EXTRA_VISIT, visit)
         (screen as? SearchScreen)?.let { outState.putString(EXTRA_SEARCH_QUERY, it.query) }
     }
 
@@ -240,7 +275,11 @@ open class ScreenActivity : Activity(), ScreenHost {
 
     override fun open(name: String, arg: String?) {
         opened = true
-        startActivity(intentFor(this, name, arg))
+        // The main list starts over: Back from it leaves Settings at once.
+        if (name == Screens.MAIN) return startActivity(intentFor(this, name, arg))
+        val older = OneCopy.from(name to arg)
+        startActivity(intentFor(this, name, arg).putExtra(EXTRA_VISIT, visit))
+        OneCopy.close(older)
     }
 
     override fun startForResult(intent: Intent, onResult: (Int, Intent?) -> Unit) {
@@ -289,7 +328,7 @@ open class ScreenActivity : Activity(), ScreenHost {
     }
 
     /** Hands the text to the page. Unless it asks again (a PIN's second time), a fresh screen
-     *  takes the keyboard's connection away, so `*` and `#` work again (core's relaunch). When the
+     *  takes the keyboard's connection away, so `*` and `#` work again ([restart]). When the
      *  answer needs one more choice (AM or PM), that waits until its sheet is closed. */
     private fun submit() {
         val request = field ?: return
@@ -321,13 +360,20 @@ open class ScreenActivity : Activity(), ScreenHost {
         restart()
     }
 
+    /** The same page in a fresh window, unseen (why: the core's `Activity.relaunch`). Started
+     *  before this one finishes, so it stays in this task and takes over the caller's wait for a
+     *  result. */
     private fun restart() {
-        // Keep the alias (if it came that way), so the page named in EXTRA_SCREEN still opens.
-        val again = Intent(intent).setComponent(intent.component ?: ComponentName(this, javaClass))
+        val again = intentFor(this, page.first, page.second)
+            .putExtra(EXTRA_VISIT, visit)
             .putExtra(EXTRA_ROW, rowListView.selectedIndex)
             .putExtra(EXTRA_MESSAGE, message)
+            .addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT)
         (screen as? SearchScreen)?.let { again.putExtra(EXTRA_SEARCH_QUERY, it.query) }
-        relaunch(again)
+        startActivity(again)
+        overridePendingTransition(0, 0)
+        finish()
+        overridePendingTransition(0, 0)
     }
 
     override fun close() = finish()
@@ -500,13 +546,11 @@ open class ScreenActivity : Activity(), ScreenHost {
         const val EXTRA_ARG = "com.shomer.settings.ARG"
         private const val EXTRA_ROW = "com.shomer.settings.ROW"
         private const val EXTRA_MESSAGE = "com.shomer.settings.MESSAGE"
+        internal const val EXTRA_VISIT = "com.shomer.settings.VISIT"
         private const val EXTRA_SEARCH_QUERY = "com.shomer.settings.SEARCH_QUERY"
         private const val REQUEST_BASE = 900
 
-        /** The non-exported alias of this activity (manifest): the only way in for [EXTRA_SCREEN]. */
-        const val PAGE_ALIAS = "com.shomer.settings.PageActivity"
-
         fun intentFor(context: Context, name: String, arg: String? = null): Intent =
-            Intent().setClassName(context, PAGE_ALIAS).putExtra(EXTRA_SCREEN, name).putExtra(EXTRA_ARG, arg)
+            Intent(context, PageActivity::class.java).putExtra(EXTRA_SCREEN, name).putExtra(EXTRA_ARG, arg)
     }
 }

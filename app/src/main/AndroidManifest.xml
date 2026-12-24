@@ -73,10 +73,14 @@
         android:theme="@style/Theme.Nine">
 
         <!-- Every page. The launcher entry, and every android.settings.* page these Settings have
-             (Screens.ACTIONS), at a priority above the stock app's (1), so they open here. -->
+             (Screens.ACTIONS), at a priority above the stock app's (1), so they open here. Each opening gets a task of its own
+             (documentLaunchMode), so Android never brings an older one forward instead of the
+             page asked for, and Back returns to where the person came from; OneCopy closes the
+             older one. Started for a result, it stays in the caller's task. -->
         <activity
             android:name=".ScreenActivity"
             android:exported="true"
+            android:documentLaunchMode="always"
             android:windowSoftInputMode="stateAlwaysHidden"
             android:configChanges="keyboardHidden|orientation|screenSize">
             <intent-filter>
@@ -140,12 +144,13 @@
             </intent-filter>
         </activity>
 
-        <!-- In-app page launches (EXTRA_SCREEN) come through this alias. It is not exported, so
-             another app can't open a page by name; ScreenActivity reads EXTRA_SCREEN only from it. -->
-        <activity-alias
+        <!-- In-app page launches (EXTRA_SCREEN), on top of the page they come from. Not exported,
+             so another app can't open a page by name; ScreenActivity reads EXTRA_SCREEN only here. -->
+        <activity
             android:name=".PageActivity"
-            android:targetActivity=".ScreenActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:windowSoftInputMode="stateAlwaysHidden"
+            android:configChanges="keyboardHidden|orientation|screenSize" />
 
     </application>
 </manifest>

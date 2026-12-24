@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Another app that opens a page of Settings; only in the test APK. -->
+    <application android:label="Caller app">
+        <activity
+            android:name="com.shomer.settings.caller.CallerActivity"
+            android:exported="true"
+            android:label="Caller" />
+    </application>
+</manifest>
