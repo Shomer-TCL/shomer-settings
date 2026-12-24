@@ -97,6 +97,53 @@ class ScreensTest {
     }
 
     @Test
+    fun `another way in closes every page of the one before`() {
+        val main = launch(Intent(context, ScreenActivity::class.java))
+        main.open(Screens.NETWORK)
+        val network = launch(shadowOf(main).nextStartedActivity)
+        assertFalse(main.isFinishing)
+        assertFalse(network.isFinishing)
+        val wifi = launch(Intent(Settings.ACTION_WIFI_SETTINGS).setClass(context, ScreenActivity::class.java))
+        assertTrue(main.isFinishing)
+        assertTrue(network.isFinishing)
+        val again = launch(Intent(context, ScreenActivity::class.java))
+        assertTrue(wifi.isFinishing)
+        assertFalse(again.isFinishing)
+    }
+
+    @Test
+    fun `a page opened again inside Settings replaces its older copy`() {
+        val main = launch(Intent(context, ScreenActivity::class.java))
+        main.open(Screens.BLUETOOTH)
+        val bluetooth = launch(shadowOf(main).nextStartedActivity)
+        bluetooth.open(Screens.SEARCH)
+        val search = launch(shadowOf(bluetooth).nextStartedActivity)
+        search.open(Screens.BLUETOOTH)
+        assertTrue(bluetooth.isFinishing)
+        assertTrue(search.isFinishing)
+        assertFalse(main.isFinishing)
+        val again = launch(shadowOf(search).nextStartedActivity)
+        assertFalse(main.isFinishing)
+        // "All settings" is the only main list: Back from it leaves Settings.
+        again.open(Screens.MAIN)
+        val top = launch(shadowOf(again).nextStartedActivity)
+        assertTrue(main.isFinishing)
+        assertTrue(again.isFinishing)
+        assertFalse(top.isFinishing)
+    }
+
+    @Test
+    fun `an older copy Android brings back closes itself unseen`() {
+        val old = Robolectric.buildActivity(ScreenActivity::class.java, Intent(context, ScreenActivity::class.java)).setup()
+        val saved = android.os.Bundle().also { old.saveInstanceState(it) }
+        val same = Robolectric.buildActivity(ScreenActivity::class.java, Intent(context, ScreenActivity::class.java)).create(saved).get()
+        assertFalse("the same visit comes back as it was", same.isFinishing)
+        launch(Intent(Settings.ACTION_WIFI_SETTINGS).setClass(context, ScreenActivity::class.java))
+        val back = Robolectric.buildActivity(ScreenActivity::class.java, Intent(context, ScreenActivity::class.java)).create(saved).get()
+        assertTrue(back.isFinishing)
+    }
+
+    @Test
     fun `the new pages answer their android settings actions`() {
         assertEquals(Screens.HOTSPOT to null, Screens.forIntent(Intent("android.settings.TETHER_SETTINGS")))
         assertEquals(Screens.DND to null, Screens.forIntent(Intent("android.settings.ZEN_MODE_SETTINGS")))

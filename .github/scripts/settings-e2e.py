@@ -137,6 +137,164 @@ def type_time(row, digits, half):
     time.sleep(1)
 
 
+def test_apk():
+    apks = list(Path("app/build/outputs/apk/androidTest/debug").glob("*.apk"))
+    assert len(apks) == 1, apks
+    return str(apks[0])
+
+
+def copies(dump):
+    """Every page of Settings Android holds, in whatever task: (its id, its name, its task)."""
+    return sorted(set(re.findall(r"Hist +#\d+: ActivityRecord\{(\w+) u0 com\.shomer\.settings/(\S+) t(\d+)", dump)))
+
+
+def in_front(dump):
+    found = re.search(r"mResumedActivity: ActivityRecord\{\w+ u0 ([\w.]+)/", dump)
+    return found.group(1) if found else ""
+
+
+def expect(step, front, pages):
+    """Wait until [front] is the app in front and Android holds just [pages] pages of Settings."""
+    for _ in range(20):
+        dump = adb("shell", "dumpsys", "activity", "activities")
+        now = (in_front(dump), copies(dump))
+        if (now[0] == front or front == "launcher" and "launcher" in now[0]) and len(now[1]) == pages:
+            print(f"one copy: {step}: in front {now[0]}, pages of Settings {len(now[1])}")
+            return
+        time.sleep(0.7)
+    print("\n".join(line for line in dump.splitlines() if re.search(r"Hist|Task\{|mResumed", line)))
+    raise AssertionError(f"{step}: wanted {front} in front and {pages} pages of Settings, got {now}")
+
+
+def one_copy():
+    """Only one Settings at a time, whatever way in, and Back goes to where the person came from."""
+    assert "Success" in adb("install", test_apk())
+    caller = f"{PACKAGE}.test"
+    names = {"WIFI_SETTINGS": "Wi-Fi", "BLUETOOTH_SETTINGS": "Bluetooth", "SOUND_SETTINGS": "Sound & vibration"}
+
+    def icon():
+        # As a launcher starts an app: a new task, reset if needed.
+        adb("shell", "am", "start", "-f", "0x10200000", "-a", "android.intent.action.MAIN",
+            "-c", "android.intent.category.LAUNCHER", "-n", f"{PACKAGE}/.ScreenActivity")
+
+    def shade(action, *more):
+        adb("shell", "am", "start", "-f", "0x10000000", "-a", f"android.settings.{action}", *more, "-p", PACKAGE)
+
+    def other_app(action, how):
+        # 0x10008000: the caller itself starts afresh.
+        adb("shell", "am", "start", "-f", "0x10008000", "-n", f"{caller}/{PACKAGE}.caller.CallerActivity",
+            "--es", "open", f"android.settings.{action}", "--es", "how", how)
+
+    def main_and_a_page():
+        icon()
+        expect("the icon", PACKAGE, 1)
+        wait_for_labels("Settings", "Network & internet")
+        key("DPAD_CENTER")
+        wait_for_labels("Network & internet", "Wi-Fi")
+        expect("a page opened from the main list", PACKAGE, 2)
+
+    # One after another, the older one always left open behind.
+    main_and_a_page()
+    for action, label in names.items():
+        shade(action)
+        wait_for_labels(label)
+        expect(f"then {label} from the shade", PACKAGE, 1)
+    shade("APPLICATION_DETAILS_SETTINGS", "-d", f"package:{caller}")
+    wait_for_labels("Caller app", "Notifications")
+    expect("then an app's page", PACKAGE, 1)
+    shade("APPLICATION_DETAILS_SETTINGS", "-d", f"package:{PACKAGE}")
+    wait_for_labels("Settings", "Notifications")
+    expect("then another app's page", PACKAGE, 1)
+    key("HOME")
+    icon()
+    wait_for_labels("Settings", "Network & internet")
+    expect("then the icon", PACKAGE, 1)
+    shade("BLUETOOTH_SETTINGS")
+    wait_for_labels("Bluetooth")
+    shot("14-one-copy-bluetooth")
+    key("BACK")
+    expect("Back from a page opened from the home screen's shade", "launcher", 0)
+
+    # The main list: Back leaves at once, also when it was opened from a page's menu.
+    main_and_a_page()
+    key("BACK")
+    expect("Back from the page to the main list", PACKAGE, 1)
+    key("BACK")
+    expect("Back from the main list", "launcher", 0)
+    main_and_a_page()
+    key("STAR")
+    wait_for_labels("Options", "1  All settings")
+    key("DPAD_CENTER")
+    wait_for_labels("Settings", "Network & internet")
+    expect("All settings in the menu", PACKAGE, 1)
+    key("BACK")
+    expect("Back from that main list", "launcher", 0)
+
+    # Another app opens a page, each way an app can, with Settings already open somewhere.
+    def caller_says(words):
+        for _ in range(10):
+            said = [n.get("text") for n in screen() if n.get("package") == caller and n.get("text", "").startswith("caller")]
+            if said == [words]:
+                return
+            time.sleep(0.7)
+        raise AssertionError(f"the other app says {said}, wanted {words!r}")
+
+    for how in ("plain", "task", "result"):
+        main_and_a_page()
+        key("HOME")
+        other_app("WIFI_SETTINGS", how)
+        wait_for_labels("Wi-Fi")
+        expect(f"another app opens Wi-Fi ({how})", PACKAGE, 1)
+        key("BACK")
+        expect(f"Back to that app ({how})", caller, 0)
+        caller_says("caller result 0 for 7, times 1" if how == "result" else "caller waiting")
+    shot("15-one-copy-back-in-the-other-app")
+
+    # A page that starts itself afresh (after a typed time) still belongs to the one who asked.
+    adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "0")
+    adb("shell", "settings", "put", "secure", "night_display_auto_mode", "1")
+    other_app("NIGHT_DISPLAY_SETTINGS", "result")
+    wait_for_labels("From", "Until")
+    type_time(4, "915", 2)
+    wait_for_labels("From", "9:15 PM")
+    expect("a time typed in a page another app opened for a result", PACKAGE, 1)
+    key("BACK")
+    expect("Back to that app after typing", caller, 0)
+    caller_says("caller result 0 for 7, times 1")
+    adb("shell", "settings", "delete", "secure", "night_display_custom_start_time")
+
+    # Android closed Settings meanwhile: the older copy it still knows never comes up.
+    def closed_by_android():
+        key("HOME")
+        expect("home", "launcher", len(copies(adb("shell", "dumpsys", "activity", "activities"))))
+        for _ in range(10):
+            adb("shell", "am", "kill", PACKAGE)
+            if not subprocess.run(["adb", "shell", "pidof", PACKAGE], text=True, capture_output=True).stdout.strip():
+                return
+            time.sleep(1)
+        raise AssertionError("Settings' process didn't end")
+
+    main_and_a_page()
+    closed_by_android()
+    shade("WIFI_SETTINGS")
+    wait_for_labels("Wi-Fi")
+    expect("Wi-Fi after Android had closed Settings", PACKAGE, 1)
+    key("BACK")
+    expect("Back from it", "launcher", 0)
+    other_app("WIFI_SETTINGS", "result")
+    wait_for_labels("Wi-Fi")
+    closed_by_android()
+    icon()
+    wait_for_labels("Settings", "Network & internet")
+    key("BACK")
+    expect("Back from the main list, the older page still waiting in the other app", "launcher", 1)
+    adb("shell", "am", "start", "-f", "0x10000000", "-n", f"{caller}/{PACKAGE}.caller.CallerActivity")
+    expect("the other app again: its older page of Settings is gone", caller, 0)
+    adb("uninstall", caller)
+    key("HOME")
+    print("One Settings at a time: the icon, the shade, app pages and another app in turn; Back always left to where it came from.")
+
+
 def times():
     """12-hour until 24-hour is chosen, and a time typed on the number keys."""
     adb("shell", "settings", "delete", "system", "time_12_24")
@@ -177,9 +335,7 @@ def schedules():
     The debug APK can't hold it, so the check runs inside the app (ScheduleCheck) and borrows it from
     the emulator's shell. It presses the keys, reads the page, and waits for Android to turn it on.
     """
-    apks = list(Path("app/build/outputs/apk/androidTest/debug").glob("*.apk"))
-    assert len(apks) == 1, apks
-    assert "Success" in adb("install", str(apks[0]))
+    assert "Success" in adb("install", test_apk())
     out = subprocess.run(["adb", "shell", "am", "instrument", "-w", f"{PACKAGE}.test/{PACKAGE}.ScheduleCheck"],
                          text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=420).stdout
     print(out)
@@ -406,6 +562,7 @@ def main():
     wait_for_labels("Settings", "Network & internet")
     print("Settings launched and opened/returned from Network & internet without writing settings.")
     favorites_button()
+    one_copy()
     times()
     apps()
     as_system_app(apks[0])
