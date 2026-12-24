@@ -117,7 +117,7 @@ object SearchIndex {
         SearchEntry("Accessibility", Screens.ACCESSIBILITY, "contrast inversion colors animations"),
         SearchEntry("Languages", Screens.LANGUAGES, "language english hebrew yiddish locale"),
         SearchEntry("Keyboard", Screens.KEYBOARD, "typing t9 layout input"),
-        SearchEntry("Date and time", Screens.DATE_TIME, "clock time zone 24 hour"),
+        SearchEntry("Date and time", Screens.DATE_TIME, "clock time zone 24 hour 12 hour am pm"),
         SearchEntry("Reset", Screens.RESET, "erase factory wipe"),
         SearchEntry("About phone", Screens.ABOUT, "model version imei build number"),
     )

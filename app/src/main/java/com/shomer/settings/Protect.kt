@@ -10,7 +10,7 @@ import android.os.UserManager
 /**
  * What Settings must never let anyone use to get around the phone's filter or its management:
  * no app that keeps the phone kosher (the filter, the management app, the store, the launcher,
- * Settings itself, any system app) can be stopped, turned off, cleared or uninstalled here, and
+ * Settings itself, Android's own apps) can be stopped, turned off, cleared or uninstalled here, and
  * whatever the phone's management forbids (a user restriction) is not offered at all. Nothing here
  * names or shows the managing app; a blocked row only says it isn't allowed on this phone.
  */
@@ -19,7 +19,6 @@ object Protect {
 
     /** Package names (or their starts) of the apps that keep the phone kosher. A prefix ends in a dot. */
     val KEEP = listOf(
-        "com.shomer.",
         "org.shomer.",
         "com.xp3.",
         "android",
@@ -32,15 +31,26 @@ object Protect {
         "com.mdm.", "com.kosher.", "com.netspark.", "com.techloq.", "com.koshercell.", "com.jtechforums.",
     )
 
+    /** The Shomer apps the phone can't do without: the Store's own protected list
+     *  (STORE_PROTECTED_PACKAGES), and the ROM's helper. Messages is one: clearing its data would
+     *  take away its whitelist password. Every other Shomer app is the user's to manage, as in the Store. */
+    val CORE = setOf(
+        "com.shomer.store", "com.shomer.settings", "com.shomer.aare", "com.shomer.phone", "com.shomer.messages",
+        "com.shomer.contacts", "com.shomer.launcher", "com.shomer.keyboard", "com.shomer.camera", "com.shomer.clock",
+        "com.shomer.romsetup",
+    )
+    private const val SHOMER = "com.shomer."
+
     fun named(packageName: String): Boolean =
-        KEEP.any { if (it.endsWith(".")) packageName.startsWith(it) else packageName == it }
+        packageName in CORE || KEEP.any { if (it.endsWith(".")) packageName.startsWith(it) else packageName == it }
 
     /** True for an app Settings must leave running and untouched. */
     fun app(context: Context, packageName: String): Boolean {
         if (packageName == context.packageName || named(packageName)) return true
         val pm = context.packageManager
         val info = runCatching { pm.getApplicationInfo(packageName, PackageManager.MATCH_DISABLED_COMPONENTS) }.getOrNull() ?: return true
-        if (info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0) return true
+        val shomer = packageName.startsWith(SHOMER)
+        if (!shomer && info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0) return true
         if (info.flags and ApplicationInfo.FLAG_PERSISTENT != 0) return true
         val dpm = context.getSystemService(DevicePolicyManager::class.java)
         if (dpm != null) {
@@ -49,6 +59,8 @@ object Protect {
             if (runCatching { dpm.activeAdmins.orEmpty().any { it.packageName == packageName } }.getOrDefault(false)) return true
             if (runCatching { dpm.isUninstallBlocked(null, packageName) }.getOrDefault(false)) return true
         }
+        // The rest of what the Store installs is what the Store says it is: not part of the phone.
+        if (shomer) return false
         // An app that can manage the phone at all (it has a device-admin receiver) is left alone even while inactive.
         val admins = runCatching {
             pm.queryBroadcastReceivers(Intent(android.app.admin.DeviceAdminReceiver.ACTION_DEVICE_ADMIN_ENABLED).setPackage(packageName), PackageManager.MATCH_DISABLED_COMPONENTS)

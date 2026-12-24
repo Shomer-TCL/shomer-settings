@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Test read-only Settings UI via its launcher and D-pad on a disposable emulator."""
+"""Test the Settings UI with the D-pad and number keys on a disposable emulator."""
 
 from pathlib import Path
 import re
 import subprocess
 import time
+import urllib.request
 import xml.etree.ElementTree as ET
 
 PACKAGE = "com.shomer.settings"
+AUTHENTICATOR = "com.shomer.authenticator"
+MESSAGES = "com.shomer.messages"
 DEVICE_XML = "/data/local/tmp/shomer-settings-e2e.xml"
 
 
@@ -89,6 +92,191 @@ def favorites_button():
     print(f"Favorites button: chose {app} and then nothing, with the D-pad.")
 
 
+def labels():
+    """The texts of our own page on the screen now."""
+    for _ in range(4):
+        try:
+            adb("shell", "rm", "-f", DEVICE_XML)
+            adb("shell", "uiautomator", "dump", DEVICE_XML)
+            root = ET.fromstring(adb("exec-out", "cat", DEVICE_XML))
+            return {n.get("text") for n in root.iter("node") if n.get("package") == PACKAGE and n.get("text")}
+        except (subprocess.SubprocessError, ET.ParseError):
+            time.sleep(0.7)
+    raise AssertionError("no page to read")
+
+
+def open_page(action, *more):
+    adb("shell", "am", "force-stop", PACKAGE)
+    adb("shell", "am", "start", "-W", "-a", action, *more, "-p", PACKAGE)
+    time.sleep(1)
+
+
+def type_time(row, digits, half):
+    """Row number, OK, the digits, OK, then 1 (AM) or 2 (PM): number keys and OK only."""
+    key(row)
+    key("DPAD_CENTER")
+    time.sleep(1)
+    adb("shell", "input", "text", digits)
+    key("DPAD_CENTER")
+    time.sleep(1)
+    if half:
+        shot(f"time-{digits}-am-pm")
+        key(half)
+    time.sleep(1)
+
+
+def times():
+    """12-hour until 24-hour is chosen, and a time typed on the number keys."""
+    adb("shell", "settings", "delete", "system", "time_12_24")
+    adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "0")
+    adb("shell", "settings", "put", "secure", "night_display_auto_mode", "1")
+    night = "android.settings.NIGHT_DISPLAY_SETTINGS"
+    open_page(night)
+    wait_for_labels("From", "10:00 PM", "Until", "6:00 AM")
+    shot("5-night-light")
+    type_time(4, "930", 2)
+    wait_for_labels("From", "9:30 PM")
+    shot("6-night-light-typed")
+    start = adb("shell", "settings", "get", "secure", "night_display_custom_start_time")
+    assert start == str((21 * 60 + 30) * 60000), f"start is {start}"
+    key("DPAD_RIGHT")
+    wait_for_labels("From", "10:00 PM")
+    adb("shell", "settings", "put", "system", "time_12_24", "24")
+    open_page(night)
+    wait_for_labels("From", "22:00", "Until", "06:00")
+    adb("shell", "settings", "delete", "system", "time_12_24")
+
+    adb("shell", "cmd", "notification", "allow_dnd", PACKAGE)
+    open_page("android.settings.ZEN_MODE_SETTINGS")
+    wait_for_labels("Do not disturb")
+    for _ in range(30):
+        key("DPAD_DOWN")
+    wait_for_labels("Add a schedule")
+    key("DPAD_CENTER")
+    time.sleep(1)
+    key("DPAD_CENTER")
+    wait_for_labels("Starts", "10:00 PM", "Ends", "7:00 AM next day")
+    type_time(3, "1145", 2)
+    wait_for_labels("Starts", "11:45 PM")
+    shot("7-dnd-schedule")
+    key("BACK")
+    time.sleep(1)
+    adb("shell", "settings", "put", "global", "auto_time", "0")
+    open_page("android.settings.DATE_SETTINGS")
+    wait_for_labels("24-hour clock", "off")
+    for _ in range(7):
+        key("DPAD_DOWN")
+    seen = labels()
+    assert any(re.fullmatch(r"\d{1,2} [AP]M", x) for x in seen), f"no AM/PM hour: {seen}"
+    shot("8-date-time")
+    adb("shell", "settings", "put", "global", "auto_time", "1")
+    print("Times: 12-hour by default, 24-hour when chosen, typed on the number keys.")
+
+
+def app_page(package):
+    open_page("android.settings.APPLICATION_DETAILS_SETTINGS", "-d", f"package:{package}")
+    seen = labels()
+    for _ in range(9):
+        key("DPAD_DOWN")
+        seen |= labels()
+    return seen
+
+
+def install_published():
+    """The real Authenticator and Messages, from the public releases."""
+    for tag, name in (("com.shomer.authenticator-0.1.1", "shomer-authenticator-0.1.1.apk"),
+                      ("com.shomer.messages-0.1.4", "shomer-messages-0.1.4.apk")):
+        urllib.request.urlretrieve(f"https://github.com/Shomer-TCL/releases/releases/download/{tag}/{name}", name)
+        assert "Success" in adb("install", name), name
+
+
+def apps():
+    install_published()
+    seen = app_page(AUTHENTICATOR)
+    shot("9-authenticator")
+    assert {"Force stop", "Disable", "Uninstall", "Permissions"} <= seen and "Protected" not in seen, seen
+    seen = app_page(MESSAGES)
+    shot("10-messages")
+    assert "Protected" in seen and not {"Force stop", "Disable", "Uninstall", "Clear data"} & seen, seen
+    print("Authenticator can be managed; Messages stays protected.")
+
+
+def boot_wait():
+    subprocess.run(["adb", "wait-for-device"], check=True, timeout=300)
+    for _ in range(100):
+        r = subprocess.run(["adb", "shell", "getprop", "sys.boot_completed"], text=True, capture_output=True)
+        if r.stdout.strip() == "1":
+            time.sleep(8)
+            return
+        time.sleep(3)
+    raise AssertionError("the emulator didn't start again")
+
+
+def root():
+    subprocess.run(["adb", "root"], timeout=60)
+    time.sleep(3)
+    subprocess.run(["adb", "wait-for-device"], check=True, timeout=120)
+
+
+def as_system_app(apk):
+    """Put the APK where the ROM has it, with the ROM's permissions, and use the rows for real."""
+    adb("uninstall", PACKAGE)
+    root()
+    for cmd in (["shell", "avbctl", "disable-verification"], ["disable-verity"]):
+        print(subprocess.run(["adb", *cmd], text=True, capture_output=True, timeout=60).stdout)
+    adb("reboot")
+    boot_wait()
+    root()
+    print(adb("remount"))
+    # The privileged permissions the ROM gives this app (its privapp-permissions-shomer.xml).
+    names = ("BLUETOOTH_PRIVILEGED CHANGE_COMPONENT_ENABLED_STATE CHANGE_CONFIGURATION CONTROL_DISPLAY_COLOR_TRANSFORMS "
+             "DELETE_PACKAGES FORCE_STOP_PACKAGES MASTER_CLEAR MODIFY_DAY_NIGHT_MODE MODIFY_PHONE_STATE OVERRIDE_WIFI_CONFIG "
+             "POWER_SAVER READ_NETWORK_USAGE_HISTORY READ_PRIVILEGED_PHONE_STATE SET_TIME SET_TIME_ZONE TETHER_PRIVILEGED "
+             "WRITE_SECURE_SETTINGS").split()
+    Path("priv.xml").write_text("<permissions><privapp-permissions package=\"" + PACKAGE + "\">" + "".join(
+        f"<permission name=\"android.permission.{n}\"/>" for n in names) + "</privapp-permissions></permissions>")
+    adb("shell", "mkdir", "-p", "/system/priv-app/ShomerSettings")
+    adb("push", str(apk), "/system/priv-app/ShomerSettings/ShomerSettings.apk")
+    adb("push", "priv.xml", "/system/etc/permissions/privapp-permissions-shomer.xml")
+    adb("shell", "chmod", "644", "/system/priv-app/ShomerSettings/ShomerSettings.apk", "/system/etc/permissions/privapp-permissions-shomer.xml")
+    adb("reboot")
+    boot_wait()
+    adb("shell", "wm", "dismiss-keyguard")
+    assert "/system/priv-app" in adb("shell", "pm", "path", PACKAGE)
+
+    def press_row(row, times=1):
+        key(row)
+        for _ in range(times):
+            key("DPAD_CENTER")
+            time.sleep(1)
+
+    def running():
+        return subprocess.run(["adb", "shell", "pidof", AUTHENTICATOR], text=True, capture_output=True).stdout.strip()
+
+    page = ("android.settings.APPLICATION_DETAILS_SETTINGS", "-d", f"package:{AUTHENTICATOR}")
+    adb("shell", "monkey", "-p", AUTHENTICATOR, "-c", "android.intent.category.LAUNCHER", "1")
+    time.sleep(3)
+    assert running(), "Authenticator didn't start"
+    open_page(*page)
+    press_row(5, 2)
+    wait_for_labels("Stopped.")
+    assert not running(), "still running after Force stop"
+    open_page(*page)
+    press_row(6, 2)
+    wait_for_labels("Enable")
+    shot("11-disabled")
+    assert AUTHENTICATOR in adb("shell", "pm", "list", "packages", "-d")
+    press_row(5)
+    wait_for_labels("Disable")
+    assert AUTHENTICATOR not in adb("shell", "pm", "list", "packages", "-d")
+    open_page(*page)
+    press_row(7, 2)
+    time.sleep(4)
+    assert AUTHENTICATOR not in adb("shell", "pm", "list", "packages"), "still installed after Uninstall"
+    assert MESSAGES in adb("shell", "pm", "list", "packages")
+    print("As the ROM's system app: Force stop, Disable, Enable and Uninstall each did it.")
+
+
 def main():
     if adb("shell", "getprop", "ro.kernel.qemu") != "1":
         raise RuntimeError("This test installs onto a disposable Android emulator only.")
@@ -113,6 +301,9 @@ def main():
     wait_for_labels("Settings", "Network & internet")
     print("Settings launched and opened/returned from Network & internet without writing settings.")
     favorites_button()
+    times()
+    apps()
+    as_system_app(apks[0])
 
 
 if __name__ == "__main__":

@@ -19,7 +19,7 @@ an MDM) covers asks first and says "locked on this phone" instead of changing it
 | Data usage | this month's mobile and Wi-Fi totals, Data saver, the day the month starts, the apps that used most |
 | Bluetooth | on/off, the phone's name, paired devices (connect, forget), pair a new device |
 | Calls | the Shomer phone app's options (open the flip to answer, close it to end, answer with, record calls, speed dial, tone length), ringtone and vibrate, SIM for calls, the carrier's caller ID, call waiting, forwarding, voicemail, fixed dialing numbers |
-| Apps | every app (system apps from the menu); an app's page: open, notifications, permissions, force stop, uninstall, clear cache, clear data. Apps that are part of the phone show "Protected" and nothing else |
+| Apps | every app (system apps from the menu); an app's page: open, notifications, permissions, force stop, disable, uninstall, clear data (the Store does that one). The core apps (the Store's protected list) and Android's own show "Protected" and nothing else |
 | Notifications | Do not disturb, the lock screen and its contents, per-app (on the app's page) |
 | Do not disturb | on/off, what it silences, for how long, who can still reach you (calls, repeat callers, messages, conversations, starred contacts), sounds that still play, how silenced notifications show, schedules (name, times, days, an alarm ends it, delete) |
 | Sound & vibration | ring / vibrate / silent, five volumes, ringtone, notification and alarm sounds, vibrate when ringing, keypad tones |
@@ -31,7 +31,7 @@ an MDM) covers asks first and says "locked on this phone" instead of changing it
 | Location | use location |
 | Emergency | the network's emergency numbers, emergency information, wireless emergency alerts |
 | Accessibility | high-contrast text, color inversion, remove animations, accessibility services |
-| System | languages, keyboard and K9 layouts, date and time (automatic, zone, by hand, 24-hour), reset |
+| System | languages, keyboard and K9 layouts, date and time (automatic, zone, by hand, 12-hour unless 24-hour is chosen), reset |
 | About phone | name, model, versions, phone number, IMEI, IP address, uptime |
 | Search settings | find a page by any word (`*` on any page) |
 

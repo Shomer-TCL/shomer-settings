@@ -219,7 +219,7 @@ object DateTime {
         return "${zone.offsetLabel} · ${zone.city}"
     }
 
-    fun summary(context: Context) = format("EEE d MMM, HH:mm") + if (context.globalInt(Settings.Global.AUTO_TIME, 1) == 1) " · automatic" else ""
+    fun summary(context: Context) = format("EEE d MMM, ${Clock.pattern(context)}") + if (context.globalInt(Settings.Global.AUTO_TIME, 1) == 1) " · automatic" else ""
 
     fun setZone(context: Context, id: String): Boolean {
         val alarm = context.getSystemService(AlarmManager::class.java) ?: return false
@@ -241,23 +241,35 @@ object DateTime {
 }
 
 class DateTimeScreen : Screen("Date and time") {
-    override fun subtitle() = DateTime.format("EEEE d MMMM yyyy, HH:mm")
+    override fun subtitle() = DateTime.format("EEEE d MMMM yyyy, ${Clock.pattern(context)}")
 
     override fun rows(): List<Row> = buildList {
         val resolver = context.contentResolver
         val auto = context.globalInt(Settings.Global.AUTO_TIME, 1) == 1
         val autoZone = context.globalInt(Settings.Global.AUTO_TIME_ZONE, 1) == 1
-        val clock24 = Settings.System.getString(resolver, Settings.System.TIME_12_24) != "12"
+        val clock24 = Clock.is24(context)
         add(Row("Automatic date and time", onOff(auto), adjust = { if (!locked(android.os.UserManager.DISALLOW_CONFIG_DATE_TIME)) Settings.Global.putInt(resolver, Settings.Global.AUTO_TIME, if (auto) 0 else 1) }))
         add(Row("Automatic time zone", onOff(autoZone), adjust = { if (!locked(android.os.UserManager.DISALLOW_CONFIG_DATE_TIME)) Settings.Global.putInt(resolver, Settings.Global.AUTO_TIME_ZONE, if (autoZone) 0 else 1) }))
         add(Row("Time zone", DateTime.zoneLabel(TimeZone.getDefault().id)) { if (!locked(android.os.UserManager.DISALLOW_CONFIG_DATE_TIME)) open(Screens.ZONES) })
         add(Row("24-hour clock", onOff(clock24), adjust = { Settings.System.putString(resolver, Settings.System.TIME_12_24, if (clock24) "12" else "24") }))
         if (!auto) {
-            add(header("By hand: ←→ change"))
+            add(header("By hand: ←→ change, OK on Time types it"))
             add(Row("Date", DateTime.format("EEE d MMM yyyy"), adjust = { shift(it * DAY) }))
-            add(Row("Hour", DateTime.format("HH"), adjust = { shift(it * HOUR) }))
+            add(Row("Time", DateTime.format(Clock.pattern(context))) { Clock.ask(host, "Time", ::setTimeOfDay) })
+            add(Row("Hour", Clock.hour(context, DateTime.format("H").toInt()), adjust = { shift(it * HOUR) }))
             add(Row("Minute", DateTime.format("mm"), adjust = { shift(it * MINUTE) }))
         }
+    }
+
+    /** Today at [minutes] after midnight. */
+    private fun setTimeOfDay(minutes: Int) {
+        val then = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, minutes / 60)
+            set(java.util.Calendar.MINUTE, minutes % 60)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        shift(then.timeInMillis - System.currentTimeMillis())
     }
 
     private fun shift(by: Long) {

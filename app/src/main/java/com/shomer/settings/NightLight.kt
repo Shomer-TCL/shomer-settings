@@ -116,14 +116,14 @@ object NightLight {
         return ((next % DAY_MS) + DAY_MS) % DAY_MS
     }
 
-    fun timeText(ms: Int): String = "%02d:%02d".format(ms / HOUR_MS, ms % HOUR_MS / 60_000)
+    fun timeText(context: Context, ms: Int): String = Clock.text(context, ms / 60_000)
 
-    /** What the shade's and Display's rows say: "on", "off · on at sunset", "on · until 06:00". */
+    /** What the shade's and Display's rows say: "on", "off · on at sunset", "on · until 6:00 AM". */
     fun summary(context: Context): String {
         val on = on(context)
         return when (mode(context)) {
             MODE_TWILIGHT -> if (on) "on · until sunrise" else "off · on at sunset"
-            MODE_CUSTOM -> if (on) "on · until ${timeText(time(context, false))}" else "off · on at ${timeText(time(context, true))}"
+            MODE_CUSTOM -> if (on) "on · until ${timeText(context, time(context, false))}" else "off · on at ${timeText(context, time(context, true))}"
             else -> onOff(on)
         }
     }
@@ -161,8 +161,12 @@ class NightLightScreen : Screen("Night Light") {
             if (mode == NightLight.MODE_CUSTOM) {
                 for ((start, title) in listOf(true to "From", false to "Until")) {
                     val ms = NightLight.time(context, start)
-                    add(Row(title, NightLight.timeText(ms), adjust = { direction ->
+                    add(Row(title, NightLight.timeText(context, ms), adjust = { direction ->
                         if (!NightLight.setTime(context, start, NightLight.stepTime(ms, direction))) say("Android didn't change it")
+                    }, ok = {
+                        Clock.ask(host, title) { minutes ->
+                            if (!NightLight.setTime(context, start, minutes * 60_000)) say("Android didn't change it")
+                        }
                     }))
                 }
             }

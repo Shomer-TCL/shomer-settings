@@ -274,6 +274,7 @@ open class ScreenActivity : Activity(), ScreenHost {
             // Shown as typed: on a keypad, seeing each letter is how you know the right one came.
             FieldKind.PASSWORD -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
             FieldKind.TEXT -> InputType.TYPE_CLASS_TEXT
+            FieldKind.NUMBER -> InputType.TYPE_CLASS_NUMBER
         }
         input.visibility = View.VISIBLE
         input.isFocusable = true
@@ -283,13 +284,22 @@ open class ScreenActivity : Activity(), ScreenHost {
     }
 
     /** Hands the text to the page. Unless it asks again (a PIN's second time), a fresh screen
-     *  takes the keyboard's connection away, so `*` and `#` work again (core's relaunch). */
+     *  takes the keyboard's connection away, so `*` and `#` work again (core's relaunch). When the
+     *  answer needs one more choice (AM or PM), that waits until its sheet is closed. */
     private fun submit() {
         val request = field ?: return
         field = null
         safely("take the typed text") { request.onDone(input.text.toString()) }
-        if (field == null) restart()
+        if (field != null) return
+        if (menuSheet.isShowing) {
+            restartAfterSheet = true
+            input.visibility = View.GONE
+        } else {
+            restart()
+        }
     }
+
+    private var restartAfterSheet = false
 
     private fun cancelField() {
         field = null
@@ -322,7 +332,13 @@ open class ScreenActivity : Activity(), ScreenHost {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (menuSheet.intercept(event)) {
-            if (event.action == KeyEvent.ACTION_UP) render()
+            if (event.action == KeyEvent.ACTION_UP) {
+                render()
+                if (restartAfterSheet && !menuSheet.isShowing) {
+                    restartAfterSheet = false
+                    if (field == null) restart()
+                }
+            }
             return true
         }
         if (field != null && event.action == KeyEvent.ACTION_DOWN) {

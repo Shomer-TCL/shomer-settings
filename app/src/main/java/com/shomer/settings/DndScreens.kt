@@ -8,7 +8,6 @@ import android.content.Context
 import android.net.Uri
 import android.provider.ContactsContract
 import android.provider.Settings
-import android.text.format.DateFormat
 import java.util.Calendar
 
 /**
@@ -155,7 +154,7 @@ object Dnd {
         return if (end != null) "on until ${time(context, end)}" else "on"
     }
 
-    fun time(context: Context, ms: Long): String = DateFormat.getTimeFormat(context).format(java.util.Date(ms))
+    fun time(context: Context, ms: Long): String = DateTime.format(Clock.pattern(context), ms)
 
     // ── Schedules (automatic rules the system's schedule provider runs) ──
 
@@ -230,13 +229,7 @@ object Dnd {
         else -> (1..7).filter { it in days }.joinToString(" ") { DAY_NAMES.getValue(it) }
     }
 
-    fun clock(context: Context, minutes: Int): String {
-        val c = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, minutes / 60)
-            set(Calendar.MINUTE, minutes % 60)
-        }
-        return DateFormat.getTimeFormat(context).format(c.time)
-    }
+    fun clock(context: Context, minutes: Int): String = Clock.text(context, minutes)
 
     fun scheduleText(context: Context, s: Schedule) = "${daysText(s.days)}, ${clock(context, s.start)} to ${clock(context, s.end)}"
 
@@ -397,8 +390,8 @@ class DndRuleScreen(private val id: String) : Screen("Schedule") {
                 })
             })
             add(Row("On", onOff(rule.isEnabled), adjust = { if (!Dnd.update(context, id) { it.isEnabled = !it.isEnabled; true }) say("Android didn't change it.") }))
-            add(Row("Starts", Dnd.clock(context, schedule.start), adjust = { d -> put { it.copy(start = (it.start + d * 15 + 1440) % 1440) } }))
-            add(Row("Ends", Dnd.clock(context, schedule.end) + if (schedule.end <= schedule.start) " next day" else "", adjust = { d -> put { it.copy(end = (it.end + d * 15 + 1440) % 1440) } }))
+            add(Row("Starts", Dnd.clock(context, schedule.start), adjust = { d -> put { it.copy(start = (it.start + d * 15 + 1440) % 1440) } }, ok = { Clock.ask(host, "Starts") { m -> put { it.copy(start = m) } } }))
+            add(Row("Ends", Dnd.clock(context, schedule.end) + if (schedule.end <= schedule.start) " next day" else "", adjust = { d -> put { it.copy(end = (it.end + d * 15 + 1440) % 1440) } }, ok = { Clock.ask(host, "Ends") { m -> put { it.copy(end = m) } } }))
             add(Row("An alarm ends it", onOff(schedule.endAtAlarm), adjust = { put { it.copy(endAtAlarm = !it.endAtAlarm) } }))
             add(header("Days"))
             for (day in 1..7) {

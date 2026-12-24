@@ -32,7 +32,8 @@ class NightLightTest {
         // Off the step, a move lands on it.
         assertEquals(6 * hour, NightLight.stepTime(6 * hour + 10 * 60_000, -1))
         assertEquals(6 * hour + hour / 2, NightLight.stepTime(6 * hour + 10 * 60_000, 1))
-        assertEquals("06:30", NightLight.timeText(6 * hour + hour / 2))
+        Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, null)
+        assertEquals("6:30 AM", NightLight.timeText(context, 6 * hour + hour / 2))
     }
 
     @Test
@@ -42,7 +43,11 @@ class NightLightTest {
         Settings.Secure.putInt(resolver, NightLight.AUTO_MODE, NightLight.MODE_OFF)
         assertEquals("off", NightLight.summary(context))
         Settings.Secure.putInt(resolver, NightLight.AUTO_MODE, NightLight.MODE_CUSTOM)
+        Settings.System.putString(resolver, Settings.System.TIME_12_24, null)
+        assertEquals("off · on at 10:00 PM", NightLight.summary(context))
+        Settings.System.putString(resolver, Settings.System.TIME_12_24, "24")
         assertEquals("off · on at 22:00", NightLight.summary(context))
+        Settings.System.putString(resolver, Settings.System.TIME_12_24, "12")
         Settings.Secure.putInt(resolver, NightLight.AUTO_MODE, NightLight.MODE_TWILIGHT)
         Settings.Secure.putInt(resolver, NightLight.ACTIVATED, 1)
         assertEquals("on · until sunrise", NightLight.summary(context))

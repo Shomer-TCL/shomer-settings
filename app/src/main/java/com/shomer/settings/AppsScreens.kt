@@ -53,6 +53,34 @@ object Apps {
         context.packageManager.packageInstaller.uninstall(packageName, pending.intentSender)
     }
 
+    fun setEnabled(context: Context, packageName: String, on: Boolean): Boolean {
+        if (Protect.app(context, packageName)) return false
+        return runCatching {
+            context.packageManager.setApplicationEnabledSetting(
+                packageName,
+                if (on) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
+                0,
+            )
+        }.isSuccess
+    }
+
+    /** Android keeps these two for the phone maker's own key: an image that grants them has the rows work here. */
+    private const val CLEAR_DATA = "android.permission.CLEAR_APP_USER_DATA"
+    private const val CLEAR_CACHE = "android.permission.INTERNAL_DELETE_CACHE_FILES"
+    fun mayClearData(context: Context) = context.checkSelfPermission(CLEAR_DATA) == PackageManager.PERMISSION_GRANTED
+    fun mayClearCache(context: Context) = context.checkSelfPermission(CLEAR_CACHE) == PackageManager.PERMISSION_GRANTED
+
+    /** The Store manages the phone, so it can clear an app's data: its page for [packageName], or its front page. */
+    fun storePage(context: Context, packageName: String): Intent? {
+        val page = Intent(STORE_APP).setPackage(STORE).putExtra("pkg", packageName)
+        val pm = context.packageManager
+        return if (page.resolveActivity(pm) != null) page else pm.getLaunchIntentForPackage(STORE)
+    }
+
+    private const val STORE = "com.shomer.store"
+    /** The Store's page of one app (extra "pkg"), where the Store has opened it to Settings. */
+    const val STORE_APP = "com.shomer.store.action.APP"
+
     /** ActivityManager.clearApplicationUserData(package, observer): hidden; null observer. */
     fun clearData(context: Context, packageName: String): Boolean {
         if (Protect.app(context, packageName)) return false
@@ -160,7 +188,7 @@ class AppScreen(private val packageName: String) : Screen("App") {
                 if (!Apps.setNotifications(packageName, info.uid, !notifications)) say("Android didn't change it")
             }))
             if (Protect.app(context, packageName)) {
-                // The filter, the management, the store, the launcher and every system app stay as they are:
+                // The filter, the management, the store, the launcher and Android's own apps stay as they are:
                 // no stop, uninstall, clearing or permission changes.
                 add(Row("Protected", "part of the phone"))
                 return@buildList
@@ -173,7 +201,16 @@ class AppScreen(private val packageName: String) : Screen("App") {
                 )
             })
             add(Row("Force stop", if (armed == STOP) "OK again to stop it" else "if it misbehaves") { confirm(STOP) { if (Apps.forceStop(context, packageName)) say("Stopped.") else say("Android didn't stop it.") } })
-            if (!Protect.blocked(context, android.os.UserManager.DISALLOW_UNINSTALL_APPS) && !Protect.blocked(context, android.os.UserManager.DISALLOW_APPS_CONTROL)) {
+            if (!Protect.blocked(context, android.os.UserManager.DISALLOW_APPS_CONTROL)) {
+                if (info.enabled) {
+                    add(Row("Disable", if (armed == DISABLE) "OK again to turn $label off" else "keeps it, but it can't run") {
+                        confirm(DISABLE) { if (!Apps.setEnabled(context, packageName, false)) say("Android didn't turn it off.") }
+                    })
+                } else {
+                    add(Row("Enable", "it is turned off") { if (!Apps.setEnabled(context, packageName, true)) say("Android didn't turn it on.") })
+                }
+            }
+            if (!system && !Protect.blocked(context, android.os.UserManager.DISALLOW_UNINSTALL_APPS) && !Protect.blocked(context, android.os.UserManager.DISALLOW_APPS_CONTROL)) {
                 add(Row("Uninstall", if (armed == UNINSTALL) "OK again to uninstall $label" else "") {
                     confirm(UNINSTALL) {
                         Apps.uninstall(context, packageName)
@@ -182,10 +219,12 @@ class AppScreen(private val packageName: String) : Screen("App") {
                 })
             }
             if (!Protect.blocked(context, android.os.UserManager.DISALLOW_APPS_CONTROL)) {
-                add(Row("Clear cache", "temporary files only") {
+                if (Apps.mayClearCache(context)) add(Row("Clear cache", "temporary files only") {
                     if (Apps.clearCache(context, packageName)) say("Cache cleared.") else say("Android didn't clear it.")
                 })
-                add(Row("Clear data", if (armed == CLEAR) "OK again: its settings and files go" else "start the app over, as if just installed") {
+                if (!Apps.mayClearData(context)) {
+                    Apps.storePage(context, packageName)?.let { page -> add(Row("Clear data", "opens the Store, which does this") { start(page) }) }
+                } else add(Row("Clear data", if (armed == CLEAR) "OK again: its settings and files go" else "start the app over, as if just installed") {
                     confirm(CLEAR) { if (Apps.clearData(context, packageName)) say("Cleared.") else say("Android didn't clear it.") }
                 })
             }
@@ -214,6 +253,7 @@ class AppScreen(private val packageName: String) : Screen("App") {
 
     private companion object {
         const val STOP = "stop"
+        const val DISABLE = "disable"
         const val UNINSTALL = "uninstall"
         const val CLEAR = "clear"
     }

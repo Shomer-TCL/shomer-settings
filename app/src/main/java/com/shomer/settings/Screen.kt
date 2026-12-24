@@ -18,7 +18,7 @@ class Row(
 
 fun header(title: String) = Row(title, header = true)
 
-enum class FieldKind { TEXT, PASSWORD, PIN }
+enum class FieldKind { TEXT, PASSWORD, PIN, NUMBER }
 
 /** A line of text to type under the list (a Wi-Fi password, a PIN, a name): OK hands it to
  *  [onDone]. [initial] fills the field to start with (renaming keeps the old name). */
