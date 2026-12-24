@@ -197,7 +197,7 @@ class AppScreen(private val packageName: String) : Screen("App") {
             if (Protect.app(context, packageName)) {
                 // The filter, the management, the store, the launcher and Android's own apps stay as they are:
                 // no stop, uninstall, clearing or permission changes.
-                add(Row("Protected", "part of the phone"))
+                add(Row("Protected", if (Protect.heldNow(context, packageName)) "can't be removed now" else "part of the phone"))
                 return@buildList
             }
             add(Row("Permissions", "what it may use") {
