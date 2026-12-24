@@ -335,11 +335,21 @@ def as_system_app(apk):
     adb("push", str(apk), "/system/priv-app/ShomerSettings/ShomerSettings.apk")
     adb("push", "priv.xml", "/system/etc/permissions/privapp-permissions-shomer.xml")
     adb("shell", "chmod", "644", "/system/priv-app/ShomerSettings/ShomerSettings.apk", "/system/etc/permissions/privapp-permissions-shomer.xml")
-    adb("reboot")
+    # Start Android again over the running system, not the whole emulator. On a quick later start of this
+    # emulator Android looks for installd before it is up, tries again only after a second, and by then has
+    # skipped making the data folders, so an app new in the system image can't be opened ("installd not
+    # found; trying again" in run 51611382826). "stop" leaves installd running.
+    adb("shell", "stop")
+    adb("shell", "setprop", "sys.boot_completed", "0")
+    adb("shell", "start")
     boot_wait()
+    root()
     adb("shell", "wm", "dismiss-keyguard")
     settled()
     assert "/system/priv-app" in adb("shell", "pm", "path", PACKAGE)
+    # Made by Android itself, never by this test.
+    for folder in ("/data/user_de/0/", "/data/user/0/"):
+        print(adb("shell", "ls", "-ld", folder + PACKAGE).strip())
 
     def press_row(row, times=1):
         key(row)
