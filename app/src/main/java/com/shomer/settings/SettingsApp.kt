@@ -52,6 +52,7 @@ class SettingsApp : Application() {
             ),
         )
         OwnPermissions.grant(this)
+        Dnd.repair(this)
     }
 }
 

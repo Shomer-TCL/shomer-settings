@@ -191,12 +191,31 @@ object Dnd {
 
     fun rules(context: Context): Map<String, AutomaticZenRule> = runCatching { nm(context)?.automaticZenRules.orEmpty() }.getOrDefault(emptyMap())
 
-    /** A rule these Settings made (and so may change or delete); others are only shown. */
-    fun ours(context: Context, rule: AutomaticZenRule) = rule.configurationActivity?.packageName == context.packageName
+    /** A schedule the system runs, which these Settings may change or delete; other apps' rules are only shown. */
+    fun ours(context: Context, rule: AutomaticZenRule) =
+        rule.owner == SCHEDULE_PROVIDER || rule.configurationActivity?.packageName == context.packageName
+
+    /**
+     * Before 0.1.3 a schedule was added with a configuration activity. Android takes such a rule as
+     * one its app switches by itself and never starts it (ZenModeConditions.evaluateRule), so those
+     * schedules never came on. This puts the same schedule back without it.
+     */
+    fun repair(context: Context) {
+        for ((id, rule) in rules(context)) {
+            if (rule.owner != SCHEDULE_PROVIDER || rule.configurationActivity?.packageName != context.packageName) continue
+            val added = runCatching {
+                nm(context)?.addAutomaticZenRule(AutomaticZenRule(
+                    rule.name, SCHEDULE_PROVIDER, null, rule.conditionId, rule.zenPolicy, rule.interruptionFilter, rule.isEnabled,
+                ))
+            }.getOrNull()
+            if (added != null) remove(context, id)
+        }
+    }
 
     fun addSchedule(context: Context, name: String, schedule: Schedule): String? = runCatching {
         val rule = AutomaticZenRule(
-            name, SCHEDULE_PROVIDER, ComponentName(context, ScreenActivity::class.java), schedule.uri(), null,
+            // no configuration activity: with one, Android leaves the switching to the app (see repair)
+            name, SCHEDULE_PROVIDER, null, schedule.uri(), null,
             NotificationManager.INTERRUPTION_FILTER_PRIORITY, true,
         )
         nm(context)?.addAutomaticZenRule(rule)

@@ -146,21 +146,7 @@ def times():
     wait_for_labels("From", "22:00", "Until", "06:00")
     adb("shell", "settings", "delete", "system", "time_12_24")
 
-    adb("shell", "cmd", "notification", "allow_dnd", PACKAGE)
-    open_page("android.settings.ZEN_MODE_SETTINGS")
-    wait_for_labels("Do not disturb")
-    for _ in range(30):
-        key("DPAD_DOWN")
-    wait_for_labels("Add a schedule")
-    key("DPAD_CENTER")
-    time.sleep(1)
-    key("DPAD_CENTER")
-    wait_for_labels("Starts", "10:00 PM", "Ends", "7:00 AM next day")
-    type_time(3, "1145", 2)
-    wait_for_labels("Starts", "11:45 PM")
-    shot("7-dnd-schedule")
-    key("BACK")
-    time.sleep(1)
+    schedules()
     adb("shell", "settings", "put", "global", "auto_time", "0")
     open_page("android.settings.DATE_SETTINGS")
     wait_for_labels("24-hour clock", "off")
@@ -171,6 +157,25 @@ def times():
     shot("8-date-time")
     adb("shell", "settings", "put", "global", "auto_time", "1")
     print("Times: 12-hour by default, 24-hour when chosen, typed on the number keys.")
+
+
+def schedules():
+    """Do not disturb schedules, with the permission the platform signature gives Settings on the phone.
+
+    The debug APK can't hold it, so the check runs inside the app (ScheduleCheck) and borrows it from
+    the emulator's shell. It presses the keys, reads the page, and waits for Android to turn it on.
+    """
+    apks = list(Path("app/build/outputs/apk/androidTest/debug").glob("*.apk"))
+    assert len(apks) == 1, apks
+    assert "Success" in adb("install", str(apks[0]))
+    out = subprocess.run(["adb", "shell", "am", "instrument", "-w", f"{PACKAGE}.test/{PACKAGE}.ScheduleCheck"],
+                         text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=420).stdout
+    print(out)
+    Path("shots").mkdir(exist_ok=True)
+    for name in ("7-dnd-schedule", "7-dnd-list"):
+        subprocess.run(["adb", "pull", f"/sdcard/{name}.png", f"shots/{name}.png"], timeout=40)
+    assert "SCHEDULES-OK" in out, "the schedule check failed"
+    adb("uninstall", f"{PACKAGE}.test")
 
 
 def app_page(package):

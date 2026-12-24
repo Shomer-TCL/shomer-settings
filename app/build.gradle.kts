@@ -24,6 +24,7 @@ android {
         targetSdk = 30
         versionCode = 4
         versionName = "0.1.3"
+        testInstrumentationRunner = "com.shomer.settings.ScheduleCheck"
     }
 
     if (hasKeystore) {

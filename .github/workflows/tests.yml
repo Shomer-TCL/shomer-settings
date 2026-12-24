@@ -45,7 +45,7 @@ jobs:
       - name: Install pinned Android build tools
         run: sdkmanager "platforms;android-34" "build-tools;35.0.0"
       - name: Build a debug APK and run JVM tests
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :core:testDebugUnitTest :app:assembleDebug
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :core:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Enable Android emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
