@@ -11,7 +11,7 @@ import android.net.Uri
 internal object StoreControls {
     private val STORE: Uri = Uri.parse("content://com.shomer.store.parental")
 
-    /** Not on the main thread: the Store may have to start. */
+    /** For lists, not on the main thread: the Store may have to start. An app's own page waits for the answer. */
     fun offThePhone(context: Context): Set<String> = runCatching {
         val answer = context.contentResolver.call(STORE, "list", null, null) ?: return emptySet()
         if (!answer.getBoolean("on")) return emptySet()

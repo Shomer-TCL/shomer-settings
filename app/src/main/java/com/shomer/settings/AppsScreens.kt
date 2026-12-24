@@ -174,6 +174,16 @@ class AppsScreen : Screen("Apps") {
 class AppScreen(private val packageName: String) : Screen("App") {
     private var armed: String? = null
 
+    /** Kept off the phone by the Store's parental controls: asked each time the page comes up. One that is allowed
+     *  only in the car is not hidden by Android while the car shows it, and another app can ask for this page by
+     *  name, so the answer is waited for before any row is shown. */
+    private var off: Boolean? = null
+    private fun offThePhone() = off ?: (packageName in StoreControls.offThePhone(context)).also { off = it }
+
+    override fun onShow() {
+        off = null
+    }
+
     private fun info(): ApplicationInfo? = runCatching {
         context.packageManager.getApplicationInfo(packageName, PackageManager.MATCH_DISABLED_COMPONENTS)
     }.getOrNull()
@@ -181,6 +191,7 @@ class AppScreen(private val packageName: String) : Screen("App") {
     override fun subtitle() = packageName
 
     override fun rows(): List<Row> {
+        if (offThePhone()) return listOf(Row("Blocked", "by parental controls"))
         val pm = context.packageManager
         val info = info() ?: return listOf(Row("Not installed", packageName))
         val label = pm.getApplicationLabel(info).toString()

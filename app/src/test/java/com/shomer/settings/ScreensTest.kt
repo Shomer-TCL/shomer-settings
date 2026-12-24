@@ -83,6 +83,49 @@ class ScreensTest {
         assertEquals(Screens.APPS to null, Screens.forIntent(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)))
     }
 
+    /** The Store's answer about parental controls. */
+    class ParentalStub : android.content.ContentProvider() {
+        override fun onCreate() = true
+        override fun call(method: String, arg: String?, extras: android.os.Bundle?) = android.os.Bundle().apply {
+            putBoolean("on", on)
+            putStringArrayList("blocked", arrayListOf("com.example.blocked"))
+            putStringArrayList("car", arrayListOf("com.example.car"))
+        }
+        override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?) = null
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: android.content.ContentValues?): Uri? = null
+        override fun delete(uri: Uri, s: String?, a: Array<String>?) = 0
+        override fun update(uri: Uri, v: android.content.ContentValues?, s: String?, a: Array<String>?) = 0
+        companion object { var on = true }
+    }
+
+    @Test
+    fun `another app asking for the page of an app parental controls keep off the phone gets nothing to open`() {
+        Robolectric.setupContentProvider(ParentalStub::class.java, "com.shomer.store.parental")
+        // Android does not hide them here, as with an only-in-the-car app while the car shows it.
+        val pm = shadowOf(context.packageManager)
+        val names = listOf("com.example.blocked", "com.example.car", "com.example.allowed")
+        names.forEach { name ->
+            val main = android.content.ComponentName(name, "$name.Main")
+            pm.addActivityIfNotPresent(main)
+            pm.addIntentFilterForActivity(main, android.content.IntentFilter(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                addCategory(Intent.CATEGORY_DEFAULT)
+            })
+        }
+        val field = ScreenActivity::class.java.getDeclaredField("rows").apply { isAccessible = true }
+        fun rows(name: String): List<String> {
+            val page = launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$name")).setClass(context, ScreenActivity::class.java))
+            return (field.get(page) as List<*>).map { (it as Row).title }
+        }
+        ParentalStub.on = true
+        assertEquals(listOf("Blocked"), rows(names[0]))
+        assertEquals(listOf("Blocked"), rows(names[1]))
+        assertTrue(rows(names[2]).toString(), "Open" in rows(names[2]))
+        ParentalStub.on = false
+        names.forEach { assertTrue("$it: ${rows(it)}", "Open" in rows(it)) }
+    }
+
     @Test
     fun `OK on a section opens its page, and Back closes a page`() {
         val activity = launch(Intent(context, ScreenActivity::class.java))
