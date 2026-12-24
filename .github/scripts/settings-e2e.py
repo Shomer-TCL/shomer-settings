@@ -2,6 +2,7 @@
 """Test the Settings UI with the D-pad and number keys on a disposable emulator."""
 
 from pathlib import Path
+import os
 import re
 import subprocess
 import time
@@ -422,7 +423,7 @@ def evidence(name):
                                          if n.get("text") or n.get("focused") == "true"]),
         lambda: Path(f"shots/{name}-log.txt").write_text(adb("logcat", "-d", "-t", "3000")),
         lambda: print("\n".join([line for line in adb("logcat", "-d", "-t", "3000").splitlines() if re.search(
-            r"ninstall|PackageInstaller|START u0|AndroidRuntime|ANR in|com\.shomer\.settings", line)][-60:])),
+            r"ninstall|PackageInstaller|START u0|AndroidRuntime|ANR in|com\.shomer\.settings| Settings|LockSettings|SyntheticPassword|atekeeper|^\s+at |Caused by", line)][-60:])),
     ):
         try:
             what()
@@ -470,8 +471,8 @@ def uninstall_with_the_keys(press_row):
     shot("13-uninstalled")
 
 
-def as_system_app(apk):
-    """Put the APK where the ROM has it, with the ROM's permissions, and use the rows for real."""
+def into_the_system(apk):
+    """Put the APK where the ROM has it, with the ROM's permissions and Android's own signature."""
     adb("uninstall", PACKAGE)
     root()
     for cmd in (["shell", "avbctl", "disable-verification"], ["disable-verity"]):
@@ -506,7 +507,12 @@ def as_system_app(apk):
     # Made by Android itself, never by this test.
     for folder in ("/data/user_de/0/", "/data/user/0/"):
         print(adb("shell", "ls", "-ld", folder + PACKAGE).strip())
+    assert "android.permission.ACCESS_KEYGUARD_SECURE_STORAGE: granted=true" in adb("shell", "dumpsys", "package", PACKAGE), \
+        "not signed like this emulator's Android"
 
+
+def manage_an_app():
+    """The rows of an app's page, for real."""
     def press_row(row, times=1):
         key(row)
         for _ in range(times):
@@ -538,6 +544,153 @@ def as_system_app(apk):
     print("As the ROM's system app: Force stop, Disable, Enable and Uninstall each did it.")
 
 
+PIN_4 = "7305"
+PIN_16 = "9184736250718264"
+WRONG = "6611"
+
+
+def digits(text):
+    adb("shell", "input", "keyevent", *[f"KEYCODE_{d}" for d in text])
+
+
+def answer(prompt, text):
+    """Types into the field that asks for [prompt], and OK."""
+    wait_for_labels(prompt)
+    digits(text)
+    key("DPAD_CENTER")
+    time.sleep(1.5)
+
+
+def is_the_pin(pin):
+    """Asks Android itself, not our page."""
+    r = subprocess.run(["adb", "shell", "locksettings", "verify", "--old", pin], text=True, capture_output=True, timeout=40)
+    return "verified successfully" in r.stdout + r.stderr
+
+
+def keyguard():
+    """(on the screen, asks for a PIN)"""
+    text = adb("shell", "dumpsys", "window", "policy")
+    part = text[text.index("KeyguardServiceDelegate"):]
+    return tuple(re.search(rf"\b{what}=(true|false)", part).group(1) == "true" for what in ("showing", "secure"))
+
+
+def unlock(pin):
+    """The lock screen: a wrong PIN leaves it closed, the right one opens it."""
+    assert keyguard() == (True, True), keyguard()
+    for typed, stays in ((WRONG, True), (pin, False)):
+        adb("shell", "wm", "dismiss-keyguard")
+        time.sleep(3)
+        digits(typed)
+        key("ENTER")
+        for _ in range(10):
+            time.sleep(1)
+            if keyguard()[0] == stays:
+                break
+        if stays:
+            time.sleep(2)
+            shot("21-lock-screen")
+        assert keyguard()[0] == stays, f"lock screen there: {keyguard()[0]}, expected {stays}"
+
+
+def lock_and_wake():
+    key("SLEEP")
+    time.sleep(3)
+    key("WAKEUP")
+    time.sleep(2)
+
+
+def screen_lock():
+    """Security > Set a PIN, with the keys, as on the phone: set, change, lock, restart, remove, and why it failed."""
+    security = "android.settings.LOCK_SCREEN_SETTINGS"
+    new, again, current = "New PIN, 4 to 16 digits", "The same PIN again", "The current PIN"
+
+    def press(row):
+        key(row)
+        key("DPAD_CENTER")
+        time.sleep(1)
+
+    def change(old, pin):
+        press(1)
+        answer(current, old)
+        answer(new, pin)
+        answer(again, pin)
+
+    open_page(security)
+    wait_for_labels("Set a PIN")
+    press(1)
+    answer(new, PIN_4)
+    answer(again, PIN_4)
+    shot("20-pin-set")
+    print("after the first PIN:", labels(), "Android has it:", is_the_pin(PIN_4))
+    wait_for_labels("PIN set", "Change the PIN", "Remove the PIN")
+    assert is_the_pin(PIN_4) and not is_the_pin(WRONG)
+    change(WRONG, PIN_16)
+    wait_for_labels("wrong current PIN")
+    assert is_the_pin(PIN_4), "changed with a wrong current PIN"
+    change(PIN_4, PIN_16)
+    wait_for_labels("PIN set")
+    assert is_the_pin(PIN_16)
+    lock_and_wake()
+    unlock(PIN_16)
+    print("PIN: set with 4 digits, changed to 16, a wrong one refused, the lock screen opens with it.")
+
+    adb("reboot")
+    boot_wait()
+    time.sleep(15)
+    key("WAKEUP")
+    unlock(PIN_16)
+    for _ in range(40):
+        if "RUNNING_UNLOCKED" in adb("shell", "dumpsys", "user"):
+            break
+        time.sleep(2)
+    else:
+        raise AssertionError("the phone's storage stayed closed after the PIN")
+    settled()
+    open_page(security)
+    press(2)
+    answer(current, WRONG)
+    wait_for_labels("wrong PIN", "Remove the PIN")
+    assert is_the_pin(PIN_16)
+    press(2)
+    answer(current, PIN_16)
+    wait_for_labels("no screen lock now", "Set a PIN")
+    shot("22-pin-removed")
+    lock_and_wake()
+    assert not keyguard()[1], "still asks for a PIN"
+    adb("shell", "wm", "dismiss-keyguard")
+    print("PIN: opens the phone after a restart; a wrong one doesn't remove it, the right one does.")
+
+    # Two real refusals: the page must say why, and no PIN may be set by them.
+    root()
+
+    def refused(name, *words):
+        open_page(security)
+        press(1)
+        answer(new, PIN_4)
+        answer(again, PIN_4)
+        time.sleep(3)
+        shot(name)
+        seen = labels()
+        print(name, seen)
+        said = " ".join(t for t in seen if "didn't take the PIN" in t)
+        assert said and "Set a PIN" in seen and all(w in said for w in words), seen
+        assert PIN_4 not in said
+
+    adb("shell", "settings", "put", "secure", "user_setup_complete", "0")
+    adb("shell", "settings", "put", "secure", "secure_frp_mode", "1")
+    refused("23-refused-setup", "SecurityException", "factory reset")
+    adb("shell", "settings", "put", "secure", "user_setup_complete", "1")
+    adb("shell", "settings", "put", "secure", "secure_frp_mode", "0")
+    adb("shell", "stop", "gatekeeperd")
+    time.sleep(2)
+    refused("24-refused-lock-chip", ":")
+    adb("shell", "start", "gatekeeperd")
+    log = adb("logcat", "-d", "-s", "Settings:*", "AndroidRuntime:*")
+    assert PIN_4 not in log and PIN_16 not in log, "a PIN is in the log"
+    assert "Process: " + PACKAGE not in log, log[-3000:]
+    print("PIN: when Android refuses, the page and the log say why, without the PIN.")
+
+
 def main():
     if adb("shell", "getprop", "ro.kernel.qemu") != "1":
         raise RuntimeError("This test installs onto a disposable Android emulator only.")
@@ -561,11 +714,18 @@ def main():
     key("BACK")
     wait_for_labels("Settings", "Network & internet")
     print("Settings launched and opened/returned from Network & internet without writing settings.")
-    favorites_button()
-    one_copy()
-    times()
-    apps()
-    as_system_app(apks[0])
+    if os.environ.get("PART") == "lock":
+        adb("shell", "wm", "size", "240x320")
+        adb("shell", "wm", "density", "120")
+    else:
+        favorites_button()
+        one_copy()
+        times()
+        apps()
+    into_the_system(Path("platform-signed.apk"))
+    if os.environ.get("PART") != "lock":
+        manage_an_app()
+    screen_lock()
 
 
 if __name__ == "__main__":

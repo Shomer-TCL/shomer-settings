@@ -2,6 +2,10 @@ name: Settings tests
 
 on:
   workflow_dispatch:
+    inputs:
+      part:
+        description: 'all, or lock for only the screen lock'
+        default: all
   # Run the newly installed test pipeline once, without building on unrelated main commits.
   push:
     branches: [main]
@@ -46,6 +50,15 @@ jobs:
         run: sdkmanager "platforms;android-34" "build-tools;35.0.0"
       - name: Build a debug APK and run JVM tests
         run: bash .github/scripts/gradle-retry.sh --no-daemon :app:testDebugUnitTest :core:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Sign a copy with the key this emulator's own system is signed with
+        # On the phone Settings has the same signature as Android. Android's public test key, for this emulator only.
+        run: |
+          keys=https://android.googlesource.com/platform/build/+/refs/tags/android-11.0.0_r40/target/product/security
+          for f in platform.pk8 platform.x509.pem; do
+            curl -fsS --retry 6 --retry-all-errors "$keys/$f?format=TEXT" | base64 -d > "$RUNNER_TEMP/$f"
+          done
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --key "$RUNNER_TEMP/platform.pk8" --cert "$RUNNER_TEMP/platform.x509.pem" \
+            --out platform-signed.apk app/build/outputs/apk/debug/*.apk
       - name: Enable Android emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -57,6 +70,8 @@ jobs:
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL"; df -h /
       - name: Install and test the app on Android 11
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        env:
+          PART: ${{ inputs.part || 'all' }}
         with:
           api-level: 30
           target: default
