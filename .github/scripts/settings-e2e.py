@@ -172,7 +172,7 @@ def schedules():
                          text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=420).stdout
     print(out)
     Path("shots").mkdir(exist_ok=True)
-    for name in ("7-dnd-schedule", "7-dnd-list"):
+    for name in ("7-dnd-schedule", "7-dnd-list", "7-dnd-added"):
         subprocess.run(["adb", "pull", f"/sdcard/{name}.png", f"shots/{name}.png"], timeout=40)
     assert "SCHEDULES-OK" in out, "the schedule check failed"
     adb("uninstall", f"{PACKAGE}.test")

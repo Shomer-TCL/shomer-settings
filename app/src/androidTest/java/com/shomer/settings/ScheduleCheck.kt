@@ -50,13 +50,17 @@ class ScheduleCheck : Instrumentation() {
     private fun check() {
         val app = targetContext.applicationContext
         val before = Dnd.rules(app).keys
-        startActivitySync(Intent("android.settings.ZEN_MODE_SETTINGS").setClass(app, ScreenActivity::class.java)
+        // As on the phone: the list lies on top of the main page.
+        startActivitySync(Intent("android.settings.SETTINGS").setClass(app, ScreenActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        startActivitySync(Intent("android.settings.ZEN_MODE_SETTINGS").setClass(app, ScreenActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         await("Do not disturb")
         repeat(40) { sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN) }
         await("Add a schedule")
         shot("7-dnd-list")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
+        await("Night")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         await("Starts", "10:00 PM", "Ends", "7:00 AM next day")
         press(KeyEvent.KEYCODE_3)
@@ -66,6 +70,9 @@ class ScheduleCheck : Instrumentation() {
         press(KeyEvent.KEYCODE_2)
         await("Starts", "11:45 PM")
         shot("7-dnd-schedule")
+        press(KeyEvent.KEYCODE_BACK)
+        await("Night", "Add a schedule", "off · during calendar events")
+        shot("7-dnd-added")
 
         val id = (Dnd.rules(app).keys - before).single()
         val now = Calendar.getInstance().let { it[Calendar.HOUR_OF_DAY] * 60 + it[Calendar.MINUTE] }
@@ -96,8 +103,12 @@ class ScheduleCheck : Instrumentation() {
 
     private fun mode() = Settings.Global.getInt(targetContext.contentResolver, "zen_mode", 0)
 
+    /** One press as a real key makes it: the release carries the time of its own down. (With
+     *  sendKeyDownUpSync the two times differ, and the page rightly ignores such a release.) */
     private fun press(key: Int) {
-        sendKeyDownUpSync(key)
+        val down = SystemClock.uptimeMillis()
+        sendKeySync(KeyEvent(down, down, KeyEvent.ACTION_DOWN, key, 0))
+        sendKeySync(KeyEvent(down, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, key, 0))
         SystemClock.sleep(1000)
     }
 

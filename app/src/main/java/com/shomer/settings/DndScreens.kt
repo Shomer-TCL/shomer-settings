@@ -191,6 +191,10 @@ object Dnd {
 
     fun rules(context: Context): Map<String, AutomaticZenRule> = runCatching { nm(context)?.automaticZenRules.orEmpty() }.getOrDefault(emptyMap())
 
+    /** Android's own rule for calendar events: there on every phone, off until something turns it on. */
+    fun isEvents(rule: AutomaticZenRule) =
+        rule.conditionId?.let { it.authority == "android" && it.pathSegments.firstOrNull() == "event" } == true
+
     /** A schedule the system runs, which these Settings may change or delete; other apps' rules are only shown. */
     fun ours(context: Context, rule: AutomaticZenRule) =
         rule.owner == SCHEDULE_PROVIDER || rule.configurationActivity?.packageName == context.packageName
@@ -327,9 +331,11 @@ class DndScreen : Screen("Do not disturb") {
         val rules = Dnd.rules(context)
         rules.entries.sortedBy { it.value.name }.forEach { (id, rule) ->
             val schedule = Dnd.Schedule.parse(rule.conditionId)
-            val what = schedule?.let { Dnd.scheduleText(context, it) } ?: "set by another app"
+            val what = schedule?.let { Dnd.scheduleText(context, it) }
+                ?: if (Dnd.isEvents(rule)) "during calendar events" else "set by another app"
             add(Row(rule.name ?: "Schedule", "${if (rule.isEnabled) "on" else "off"} · $what") {
-                if (Dnd.ours(context, rule) && schedule != null) open(Screens.DND_RULE, id) else say("Only the app that made it can change it.")
+                if (Dnd.ours(context, rule) && schedule != null) open(Screens.DND_RULE, id)
+                else say(if (Dnd.isEvents(rule)) "This one is Android's own and can't be changed here." else "Only the app that made it can change it.")
             })
         }
         add(Row("Add a schedule", "nights, Shabbos, meetings…") {

@@ -160,6 +160,10 @@ open class ScreenActivity : Activity(), ScreenHost {
 
     override fun onResume() {
         super.onResume()
+        if (restartOnReturn) {
+            restartOnReturn = false
+            return restart()
+        }
         safely("show") { screen.onShow() }
         refresh()
     }
@@ -235,6 +239,7 @@ open class ScreenActivity : Activity(), ScreenHost {
     }
 
     override fun open(name: String, arg: String?) {
+        opened = true
         startActivity(intentFor(this, name, arg))
     }
 
@@ -289,8 +294,15 @@ open class ScreenActivity : Activity(), ScreenHost {
     private fun submit() {
         val request = field ?: return
         field = null
+        opened = false
         safely("take the typed text") { request.onDone(input.text.toString()) }
         if (field != null) return
+        if (opened) {
+            // The page it opened stays in front; a fresh list started now would cover it.
+            restartOnReturn = true
+            input.visibility = View.GONE
+            return
+        }
         if (menuSheet.isShowing) {
             restartAfterSheet = true
             input.visibility = View.GONE
@@ -300,6 +312,8 @@ open class ScreenActivity : Activity(), ScreenHost {
     }
 
     private var restartAfterSheet = false
+    private var restartOnReturn = false
+    private var opened = false
 
     private fun cancelField() {
         field = null
