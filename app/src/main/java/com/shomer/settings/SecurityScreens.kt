@@ -12,11 +12,14 @@ import android.util.Log
 
 // ── Screen lock ─────────────────────────────────────────────────────────────────────────────
 
-/** The screen lock PIN, through LockPatternUtils (hidden): set, change, remove. Changing or
+/** The screen lock PIN, through Android's lock service (hidden): set, change, remove. Changing or
  *  removing one needs the current PIN first, as Android requires. */
 object Lock {
     private const val TAG = "Settings"
     private val NEEDED = listOf("ACCESS_KEYGUARD_SECURE_STORAGE", "CREATE_USERS", "STORAGE_INTERNAL")
+    /** Where the phone lists one of these, Android 11 wipes the fingerprints or faces in the middle of a
+     *  removal, still as the app that asked, and only takes that from its own system user. */
+    private val READERS = listOf(PackageManager.FEATURE_FINGERPRINT, PackageManager.FEATURE_FACE)
 
     fun hasPin(context: Context) = context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
 
@@ -39,13 +42,28 @@ object Lock {
         // Without one of these Android stops halfway, a removal even after it began: then don't start.
         NEEDED.firstOrNull { context.checkSelfPermission("android.permission.$it") != PackageManager.PERMISSION_GRANTED }
             ?.let { throw SecurityException("Settings has no permission $it") }
+        // A PIN that can't be removed again is never set; changing one is fine.
+        if (newPin == null || oldPin == null) READERS.firstOrNull { context.packageManager.hasSystemFeature(it) }
+            ?.let { throw UnsupportedOperationException("the phone lists a reader: $it") }
         val utilsClass = Class.forName("com.android.internal.widget.LockPatternUtils")
         val utils = utilsClass.getConstructor(Context::class.java).newInstance(context)
         val service = checkNotNull(utilsClass.getMethod("getLockSettings").invoke(utils)) { "no lock service" }
         val credentialClass = Class.forName("com.android.internal.widget.LockscreenCredential")
-        val taken = Class.forName("com.android.internal.widget.ILockSettings")
+        val set = Class.forName("com.android.internal.widget.ILockSettings")
             .getMethod("setLockCredential", credentialClass, credentialClass, Int::class.javaPrimitiveType)
-            .invoke(service, credential(newPin), credential(oldPin), userId()) as Boolean
+        val taken = try {
+            set.invoke(service, credential(newPin), credential(oldPin), userId()) as Boolean
+        } catch (e: Exception) {
+            // A removal that stops halfway leaves the lock on with a PIN the lock screen can't check any
+            // more. Setting the same PIN again makes it whole.
+            if (newPin == null && oldPin != null) try {
+                val whole = set.invoke(service, credential(oldPin), credential(oldPin), userId())
+                Log.w(TAG, "The removal stopped; the PIN was set again: $whole")
+            } catch (again: Exception) {
+                Log.w(TAG, "The removal stopped, and setting the PIN again too: ${details(again, listOf(oldPin))}")
+            }
+            throw e
+        }
         if (taken) {
             // As Android's own Settings do: the lock screen's helpers look at the lock again.
             context.getSystemService("trust")?.let { Hidden.run(it, "reportEnabledTrustAgentsChanged", Hidden.INT to userId()) }
@@ -85,6 +103,7 @@ object Lock {
         return when {
             cause is SecurityException && "permission" in words -> "a permission is missing"
             "factory reset" in words -> "the phone isn't set up yet"
+            "lists a reader" in words -> "it lists a fingerprint reader"
             cause is ReflectiveOperationException -> "this Android is different"
             cause is IllegalStateException -> "the phone's lock part failed"
             else -> "error ${cause.javaClass.simpleName}"

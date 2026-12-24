@@ -484,7 +484,7 @@ def may(*permissions):
         assert f"android.permission.{p}: granted=true" in held, f"Settings didn't get {p}"
 
 
-def into_the_system(apk):
+def into_the_system(apk, reader=False):
     """Put the APK where the ROM has it, with the ROM's permissions and Android's own signature."""
     adb("uninstall", PACKAGE)
     root()
@@ -509,11 +509,17 @@ def into_the_system(apk):
     # emulator Android looks for installd before it is up, tries again only after a second, and by then has
     # skipped making the data folders, so an app new in the system image can't be opened ("installd not
     # found; trying again" in run 51611382826). "stop" leaves installd running.
+    if not reader:
+        # The phone's own list of its parts has no fingerprint or face reader; the emulator's has one.
+        adb("shell", "for f in $(grep -lE 'android.hardware.(fingerprint|biometrics)' /*/etc/permissions/*.xml); do "
+            "sed -i -E '/android.hardware.(fingerprint|biometrics)/d' $f; echo $f; done")
     adb("shell", "stop")
     adb("shell", "setprop", "sys.boot_completed", "0")
     adb("shell", "start")
     boot_wait()
     root()
+    features = adb("shell", "pm", "list", "features")
+    assert ("android.hardware.fingerprint" in features) == reader and "biometrics.face" not in features, features
     adb("shell", "wm", "dismiss-keyguard")
     settled()
     assert "/system/priv-app" in adb("shell", "pm", "path", PACKAGE)
@@ -701,6 +707,76 @@ class Agent:
         return out
 
 
+def remove(pin):
+    open_page(SECURITY)
+    press(2)
+    answer(CURRENT, pin)
+
+
+def no_lock_now():
+    lock_and_wake()
+    assert not keyguard()[1], "still asks for a PIN"
+    adb("shell", "wm", "dismiss-keyguard")
+
+
+def storage_open():
+    for _ in range(40):
+        if "RUNNING_UNLOCKED" in adb("shell", "dumpsys", "user"):
+            return
+        time.sleep(2)
+    raise AssertionError("the phone's storage stayed closed")
+
+
+def stopped_halfway():
+    """On an Android with a fingerprint reader: Settings doesn't begin what can't end, and what a removal that stops halfway leaves."""
+    adb("push", "agent.jar", "/data/local/tmp/agent.jar")
+    adb("shell", "chmod", "644", "/data/local/tmp/agent.jar")
+    uid = re.search(r"userId=(\d+)", adb("shell", "dumpsys", "package", PACKAGE)).group(1)
+
+    def ask(new, old):
+        said = adb("shell", f"su {uid} sh -c 'CLASSPATH=/data/local/tmp/agent.jar app_process /system/bin com.shomer.test.LockCall {new} {old}'").strip()
+        print("asked directly:", said)
+        return said
+
+    first_pin(PIN_4)
+    shot("40-reader-set")
+    wait_for_labels("Set a PIN", "Android didn't take the PIN: it lists a fingerprint reader")
+    assert not keyguard()[1]
+    assert "answer: true" in ask(PIN_4, "none")
+    remove(PIN_4)
+    shot("41-reader-remove")
+    wait_for_labels("Remove the PIN", "Android didn't remove the PIN: it lists a fingerprint reader")
+    assert is_the_pin(PIN_4)
+    lock_and_wake()
+    unlock(PIN_4)
+    print("With a fingerprint reader Settings leaves the lock as it is.")
+
+    assert "USE_BIOMETRIC" in ask("none", PIN_4)
+    print("halfway:", "asks for a PIN:", keyguard()[1], "Android has it:", is_the_pin(PIN_4))
+    assert "answer: true" in ask(PIN_4, PIN_4)
+    assert is_the_pin(PIN_4)
+    lock_and_wake()
+    unlock(PIN_4)
+    print("Halfway, then the same PIN set again: the lock screen opens with it.")
+
+    assert "USE_BIOMETRIC" in ask("none", PIN_4)
+    adb("logcat", "-c")
+    lock_and_wake()
+    adb("shell", "wm", "dismiss-keyguard")
+    time.sleep(3)
+    digits(PIN_4)
+    key("ENTER")
+    time.sleep(10)
+    shot("42-halfway-lock-screen")
+    print("halfway, the right PIN on the lock screen: still locked:", keyguard()[0])
+    print(adb("logcat", "-d", "-s", "AndroidRuntime:E", "LockSettingsService:*", "SyntheticPasswordManager:*")[:4000])
+    assert "answer: true" in ask(PIN_4, PIN_4)
+    time.sleep(5)
+    lock_and_wake()
+    unlock(PIN_4)
+    print("After the same PIN was set again the lock screen opens.")
+
+
 def store_is_owner():
     """The published Store as device owner, as on the phone, and then the PIN."""
     global agent
@@ -732,13 +808,28 @@ def store_is_owner():
     assert is_the_pin(PIN_16)
     lock_and_wake()
     unlock(PIN_16)
-    open_page(SECURITY)
-    press(2)
-    answer(CURRENT, PIN_16)
+    remove(PIN_16)
     wait_for_labels("no screen lock now", "Set a PIN")
+    no_lock_now()
+    # Android starts again; the helper isn't part of it and stays. (A whole restart is in screen_lock.)
+    adb("shell", "setprop sys.boot_completed 0; stop; sleep 2; start")
+    for _ in range(80):
+        time.sleep(3)
+        if adb("shell", "getprop", "sys.boot_completed").strip() == "1":
+            break
+    else:
+        raise AssertionError("Android didn't start again")
+    time.sleep(15)
+    settled()
+    storage_open()
+    no_lock_now()
+    first_pin(PIN_4)
+    wait_for_labels("PIN set", "Change the PIN")
     lock_and_wake()
-    assert not keyguard()[1], "still asks for a PIN"
-    print("PIN with the Store as device owner: set, changed, unlocked with, removed.")
+    unlock(PIN_4)
+    remove(PIN_4)
+    wait_for_labels("no screen lock now", "Set a PIN")
+    print("PIN with the Store as device owner: set, changed, unlocked with, removed; no lock after Android started again; set and removed again.")
 
 
 def screen_lock():
@@ -764,12 +855,7 @@ def screen_lock():
     time.sleep(15)
     key("WAKEUP")
     unlock(PIN_16)
-    for _ in range(40):
-        if "RUNNING_UNLOCKED" in adb("shell", "dumpsys", "user"):
-            break
-        time.sleep(2)
-    else:
-        raise AssertionError("the phone's storage stayed closed after the PIN")
+    storage_open()
     settled()
     open_page(SECURITY)
     press(2)
@@ -780,10 +866,23 @@ def screen_lock():
     answer(CURRENT, PIN_16)
     wait_for_labels("no screen lock now", "Set a PIN")
     shot("22-pin-removed")
-    lock_and_wake()
-    assert not keyguard()[1], "still asks for a PIN"
-    adb("shell", "wm", "dismiss-keyguard")
+    no_lock_now()
     print("PIN: opens the phone after a restart; a wrong one doesn't remove it, the right one does.")
+    adb("reboot")
+    boot_wait()
+    time.sleep(15)
+    storage_open()
+    settled()
+    no_lock_now()
+    first_pin(PIN_4)
+    wait_for_labels("PIN set", "Change the PIN")
+    assert is_the_pin(PIN_4)
+    lock_and_wake()
+    unlock(PIN_4)
+    remove(PIN_4)
+    wait_for_labels("no screen lock now", "Set a PIN")
+    no_lock_now()
+    print("PIN: after the removal no lock at wake or after a restart; a new one can be set, opens the phone, and goes again.")
 
     # Two real refusals: the page must say why, and no PIN may be set by them.
     root()
@@ -838,7 +937,7 @@ def main():
     wait_for_labels("Settings", "Network & internet")
     print("Settings launched and opened/returned from Network & internet without writing settings.")
     part = os.environ.get("PART")
-    if part in ("lock", "owner"):
+    if part in ("lock", "owner", "half"):
         adb("shell", "wm", "size", "240x320")
         adb("shell", "wm", "density", "120")
     else:
@@ -852,7 +951,10 @@ def main():
         update_over(new)
         screen_lock()
         return
-    into_the_system(new)
+    into_the_system(new, reader=part == "half")
+    if part == "half":
+        stopped_halfway()
+        return
     if part == "owner":
         store_is_owner()
         return

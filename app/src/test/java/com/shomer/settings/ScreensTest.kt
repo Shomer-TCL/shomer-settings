@@ -249,5 +249,6 @@ class ScreensTest {
         assertEquals("the phone's lock part failed", Lock.why(real))
         assertEquals("a permission is missing", Lock.why(SecurityException("You either need MANAGE_USERS or CREATE_USERS permission to: query user")))
         assertEquals("error NullPointerException", Lock.why(NullPointerException("73051")))
+        assertEquals("it lists a fingerprint reader", Lock.why(UnsupportedOperationException("the phone lists a reader: android.hardware.fingerprint")))
     }
 }

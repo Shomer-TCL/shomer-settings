@@ -62,6 +62,10 @@ image enforces privapp permissions (`ro.control_privapp_permissions=enforce`), a
 stops the phone from booting, so keep it in step with the manifest. `CREATE_USERS` and
 `STORAGE_INTERNAL` (the screen lock) are signature permissions only and need no line here.
 
+The image must not list a fingerprint or face reader (`android.hardware.fingerprint`,
+`android.hardware.biometrics.face`); the phone's own list has none. With one, Android 11 only lets its
+own system user remove a screen lock, so Settings then doesn't set or remove a PIN.
+
 ## The Shomer phone app
 
 The Calls page reads and writes the phone app's own options (open the flip to answer, close to

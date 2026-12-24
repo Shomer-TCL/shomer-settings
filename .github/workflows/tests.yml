@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       part:
-        description: 'all; lock: the PIN, updated over the version in the ROM; owner: the PIN with the Store as device owner'
+        description: 'all; lock: the PIN, updated over the version in the ROM; owner: the PIN with the Store as device owner; half: a removal that stops halfway'
         default: all
   # Run the newly installed test pipeline once, without building on unrelated main commits.
   push:
@@ -30,7 +30,7 @@ permissions:
 jobs:
   android-tests:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - name: Put Android SDK command-line tools on PATH
         # ubuntu-24.04 runner images no longer put sdkmanager/avdmanager on PATH.
@@ -65,7 +65,7 @@ jobs:
             --out old-platform-signed.apk rom.apk
           # The helper the check uses once the Store has Android stop adb.
           jar="$ANDROID_HOME/platforms/android-34/android.jar"
-          javac -nowarn -source 8 -target 8 -cp "$jar" -d "$RUNNER_TEMP/agent" .github/scripts/Agent.java
+          javac -nowarn -source 8 -target 8 -cp "$jar" -d "$RUNNER_TEMP/agent" .github/scripts/Agent.java .github/scripts/LockCall.java
           "$ANDROID_HOME/build-tools/35.0.0/d8" --min-api 30 --lib "$jar" --output agent.jar $(find "$RUNNER_TEMP/agent" -name '*.class')
       - name: Enable Android emulator acceleration
         run: |
