@@ -149,7 +149,7 @@ def times():
     schedules()
     adb("shell", "settings", "put", "global", "auto_time", "0")
     open_page("android.settings.DATE_SETTINGS")
-    wait_for_labels("24-hour clock", "off")
+    wait_for_labels("24-hour clock", "OFF")
     for _ in range(7):
         key("DPAD_DOWN")
     seen = labels()
