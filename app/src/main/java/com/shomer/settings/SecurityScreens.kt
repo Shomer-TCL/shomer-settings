@@ -27,16 +27,53 @@ object Lock {
         else cls.getMethod("createPin", CharSequence::class.java).invoke(null, pin)
     }
 
-    /** Sets [newPin] (null: no lock) where the current one is [oldPin] (null: none now). */
-    fun setPin(context: Context, newPin: String?, oldPin: String?): Boolean = try {
+    /**
+     * Sets [newPin] (null: no lock) where the current one is [oldPin] (null: none now).
+     * Asks Android's lock service itself. LockPatternUtils.setLockCredential does more after the
+     * lock is set (the password of an older kind of encryption, which this phone doesn't have) and
+     * needs rights for it that Settings doesn't have, so it threw with the PIN already set.
+     */
+    fun setPin(context: Context, newPin: String?, oldPin: String?): Result = try {
         val utilsClass = Class.forName("com.android.internal.widget.LockPatternUtils")
         val utils = utilsClass.getConstructor(Context::class.java).newInstance(context)
+        val service = checkNotNull(utilsClass.getMethod("getLockSettings").invoke(utils)) { "no lock service" }
         val credentialClass = Class.forName("com.android.internal.widget.LockscreenCredential")
-        utilsClass.getMethod("setLockCredential", credentialClass, credentialClass, Int::class.javaPrimitiveType)
-            .invoke(utils, credential(newPin), credential(oldPin), userId()) as Boolean
+        val taken = Class.forName("com.android.internal.widget.ILockSettings")
+            .getMethod("setLockCredential", credentialClass, credentialClass, Int::class.javaPrimitiveType)
+            .invoke(service, credential(newPin), credential(oldPin), userId()) as Boolean
+        if (taken) {
+            // As Android's own Settings do: the lock screen's helpers look at the lock again.
+            context.getSystemService("trust")?.let { Hidden.run(it, "reportEnabledTrustAgentsChanged", Hidden.INT to userId()) }
+            Result.Done
+        } else {
+            Log.w(TAG, "Android refused the screen lock change without a reason; there was " + if (oldPin == null) "no PIN" else "a PIN")
+            Result.Refused
+        }
     } catch (e: Exception) {
-        Log.w(TAG, "Couldn't change the screen lock", e)
-        false
+        val why = why(e, listOfNotNull(newPin, oldPin))
+        // Only the cleaned words and where it was: an error's own text is never logged unread.
+        val cause = cause(e)
+        Log.w(TAG, "Couldn't change the screen lock: $why\n" + cause.stackTrace.take(12).joinToString("\n") { "    at $it" })
+        Result.Failed(why)
+    }
+
+    sealed class Result {
+        object Done : Result()
+        /** Android said no: the current PIN is wrong, or it gave no reason. */
+        object Refused : Result()
+        class Failed(val why: String) : Result()
+    }
+
+    private fun cause(e: Throwable): Throwable =
+        generateSequence(e) { it.cause }.take(8).firstOrNull { it !is java.lang.reflect.InvocationTargetException } ?: e
+
+    /** What went wrong, short enough for the message line, for a photo of the screen. Never a PIN. */
+    internal fun why(e: Throwable, pins: List<String>): String {
+        val cause = cause(e)
+        var words = cause.message.orEmpty().lineSequence().firstOrNull().orEmpty().trim()
+        pins.filter { it.isNotEmpty() }.forEach { words = words.replace(it, "(PIN)") }
+        if (words.length > 90) words = words.take(89) + "…"
+        return cause.javaClass.simpleName + if (words.isEmpty()) "" else ": $words"
     }
 
     fun isValidPin(pin: String) = pin.length in 4..16 && pin.all { it in '0'..'9' }
@@ -50,7 +87,13 @@ class SecurityScreen : Screen("Security") {
             if (pin) {
                 add(Row("Change the PIN", "the current one first") { askCurrent { old -> askNew(old) } })
                 add(Row("Remove the PIN", "anyone can open the phone") {
-                    askCurrent { old -> if (Lock.setPin(context, null, old)) say("no screen lock now") else say("wrong PIN") }
+                    askCurrent { old ->
+                        say(when (val result = Lock.setPin(context, null, old)) {
+                            Lock.Result.Done -> "no screen lock now"
+                            Lock.Result.Refused -> "wrong PIN"
+                            is Lock.Result.Failed -> "Android didn't remove the PIN: ${result.why}"
+                        })
+                    }
                 })
             } else {
                 add(Row("Set a PIN", "4 to 16 digits") { askNew(null) })
@@ -83,8 +126,14 @@ class SecurityScreen : Screen("Security") {
                             say("the two PINs differ: once more")
                             askNew(old)
                         }
-                        Lock.setPin(context, first, old) -> say("PIN set")
-                        else -> say(if (old != null) "wrong current PIN" else "Android didn't take the PIN")
+                        else -> say(when (val result = Lock.setPin(context, first, old)) {
+                            Lock.Result.Done -> "PIN set"
+                            Lock.Result.Refused -> if (old != null) "wrong current PIN" else "Android didn't take the PIN: it gave no reason"
+                            is Lock.Result.Failed ->
+                                // An error halfway can leave a lock: never say there is none.
+                                if (old == null && Lock.hasPin(context)) "The PIN is set, but Android said ${result.why}"
+                                else "Android didn't take the PIN: ${result.why}"
+                        })
                     }
                 })
             }

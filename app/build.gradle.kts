@@ -22,8 +22,8 @@ android {
         applicationId = "com.shomer.settings"
         minSdk = 30
         targetSdk = 30
-        versionCode = 5
-        versionName = "0.1.4"
+        versionCode = 6
+        versionName = "0.1.5"
         testInstrumentationRunner = "com.shomer.settings.ScheduleCheck"
     }
 

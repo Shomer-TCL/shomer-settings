@@ -241,4 +241,12 @@ class ScreensTest {
         assertFalse(Lock.isValidPin("123"))
         assertFalse(Lock.isValidPin("12a4"))
     }
+
+    @Test
+    fun `why a PIN failed is short, from Android itself, and never shows the PIN`() {
+        val real = java.lang.reflect.InvocationTargetException(IllegalStateException("Fail to enroll 73051 for user 0\nmore"))
+        assertEquals("IllegalStateException: Fail to enroll (PIN) for user 0", Lock.why(real, listOf("73051")))
+        assertEquals("NullPointerException", Lock.why(NullPointerException(), listOf("73051")))
+        assertTrue(Lock.why(SecurityException("a".repeat(300)), emptyList()).length < 120)
+    }
 }
