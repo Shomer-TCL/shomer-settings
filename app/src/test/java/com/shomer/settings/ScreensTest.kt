@@ -243,10 +243,11 @@ class ScreensTest {
     }
 
     @Test
-    fun `why a PIN failed is short, from Android itself, and never shows the PIN`() {
+    fun `why a PIN failed is short and plain on the page, whole in the log, and never shows the PIN`() {
         val real = java.lang.reflect.InvocationTargetException(IllegalStateException("Fail to enroll 73051 for user 0\nmore"))
-        assertEquals("IllegalStateException: Fail to enroll (PIN) for user 0", Lock.why(real, listOf("73051")))
-        assertEquals("NullPointerException", Lock.why(NullPointerException(), listOf("73051")))
-        assertTrue(Lock.why(SecurityException("a".repeat(300)), emptyList()).length < 120)
+        assertEquals("IllegalStateException: Fail to enroll (PIN) for user 0\nmore", Lock.details(real, listOf("73051")))
+        assertEquals("the phone's lock part failed", Lock.why(real))
+        assertEquals("a permission is missing", Lock.why(SecurityException("You either need MANAGE_USERS or CREATE_USERS permission to: query user")))
+        assertEquals("error NullPointerException", Lock.why(NullPointerException("73051")))
     }
 }

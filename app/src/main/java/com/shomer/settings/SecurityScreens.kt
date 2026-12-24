@@ -38,7 +38,7 @@ object Lock {
     fun setPin(context: Context, newPin: String?, oldPin: String?): Result = try {
         // Without one of these Android stops halfway, a removal even after it began: then don't start.
         NEEDED.firstOrNull { context.checkSelfPermission("android.permission.$it") != PackageManager.PERMISSION_GRANTED }
-            ?.let { throw SecurityException("Settings has no $it") }
+            ?.let { throw SecurityException("Settings has no permission $it") }
         val utilsClass = Class.forName("com.android.internal.widget.LockPatternUtils")
         val utils = utilsClass.getConstructor(Context::class.java).newInstance(context)
         val service = checkNotNull(utilsClass.getMethod("getLockSettings").invoke(utils)) { "no lock service" }
@@ -55,11 +55,10 @@ object Lock {
             Result.Refused
         }
     } catch (e: Exception) {
-        val why = why(e, listOfNotNull(newPin, oldPin))
         // Only the cleaned words and where it was: an error's own text is never logged unread.
         val cause = cause(e)
-        Log.w(TAG, "Couldn't change the screen lock: $why\n" + cause.stackTrace.take(12).joinToString("\n") { "    at $it" })
-        Result.Failed(why)
+        Log.w(TAG, "Couldn't change the screen lock: ${details(e, listOfNotNull(newPin, oldPin))}\n" + cause.stackTrace.take(12).joinToString("\n") { "    at $it" })
+        Result.Failed(why(e))
     }
 
     sealed class Result {
@@ -72,13 +71,24 @@ object Lock {
     private fun cause(e: Throwable): Throwable =
         generateSequence(e) { it.cause }.take(8).firstOrNull { it !is java.lang.reflect.InvocationTargetException } ?: e
 
-    /** What went wrong, short enough for the message line, for a photo of the screen. Never a PIN. */
-    internal fun why(e: Throwable, pins: List<String>): String {
+    /** For the log: Android's own words, without the PINs. */
+    internal fun details(e: Throwable, pins: List<String>): String {
         val cause = cause(e)
-        var words = cause.message.orEmpty().lineSequence().firstOrNull().orEmpty().trim()
-        pins.filter { it.isNotEmpty() }.forEach { words = words.replace(it, "(PIN)") }
-        if (words.length > 90) words = words.take(89) + "…"
+        val words = pins.filter { it.isNotEmpty() }.fold(cause.message.orEmpty()) { text, pin -> text.replace(pin, "(PIN)") }
         return cause.javaClass.simpleName + if (words.isEmpty()) "" else ": $words"
+    }
+
+    /** For the page: a few plain words that still tell one cause from another in a photo of the screen. */
+    internal fun why(e: Throwable): String {
+        val cause = cause(e)
+        val words = cause.message.orEmpty()
+        return when {
+            cause is SecurityException && "permission" in words -> "a permission is missing"
+            "factory reset" in words -> "the phone isn't set up yet"
+            cause is ReflectiveOperationException -> "this Android is different"
+            cause is IllegalStateException -> "the phone's lock part failed"
+            else -> "error ${cause.javaClass.simpleName}"
+        }
     }
 
     fun isValidPin(pin: String) = pin.length in 4..16 && pin.all { it in '0'..'9' }

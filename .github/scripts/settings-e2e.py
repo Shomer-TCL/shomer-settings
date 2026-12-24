@@ -800,7 +800,7 @@ def screen_lock():
 
     adb("shell", "settings", "put", "secure", "user_setup_complete", "0")
     adb("shell", "settings", "put", "secure", "secure_frp_mode", "1")
-    refused("23-refused-setup", "SecurityException", "factory reset")
+    refused("23-refused-setup", "the phone isn't set up yet")
     adb("shell", "settings", "put", "secure", "user_setup_complete", "1")
     adb("shell", "settings", "put", "secure", "secure_frp_mode", "0")
     adb("shell", "stop", "gatekeeperd")
@@ -809,6 +809,7 @@ def screen_lock():
     adb("shell", "start", "gatekeeperd")
     log = adb("logcat", "-d", "-s", "Settings:*", "AndroidRuntime:*")
     assert PIN_4 not in log and PIN_16 not in log, "a PIN is in the log"
+    assert "SecurityException: " in log and "factory reset" in log, "Android's own words aren't in the log"
     assert "Process: " + PACKAGE not in log, log[-3000:]
     print("PIN: when Android refuses, the page and the log say why, without the PIN.")
 
