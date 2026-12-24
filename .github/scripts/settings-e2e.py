@@ -585,8 +585,14 @@ def is_the_pin(pin):
     return "verified successfully" in adb("shell", "locksettings", "verify", "--old", pin, "2>&1", "||", "true")
 
 
+def has_a_lock():
+    """Asks Android's lock service: without a PIN given, "verify" is only right where there is no lock."""
+    return "verified successfully" not in adb("shell", "locksettings", "verify", "2>&1", "||", "true")
+
+
 def keyguard():
-    """(on the screen, asks for a PIN)"""
+    """(on the screen, asks for a PIN). The second one is only what the window manager last heard: from a start on it says
+    true until somebody asks it again. Whether there is a lock now: has_a_lock."""
     text = adb("shell", "dumpsys", "window", "policy")
     part = text[text.index("KeyguardServiceDelegate"):]
     return tuple(re.search(rf"\b{what}=(true|false)", part).group(1) == "true" for what in ("showing", "secure"))
@@ -714,9 +720,16 @@ def remove(pin):
 
 
 def no_lock_now():
+    assert not has_a_lock(), "Android still has a lock"
     lock_and_wake()
-    assert not keyguard()[1], "still asks for a PIN"
+    print("no lock: after waking:", keyguard())
     adb("shell", "wm", "dismiss-keyguard")
+    for _ in range(10):
+        time.sleep(1)
+        if not keyguard()[0]:
+            return
+    shot("23-still-locked")
+    raise AssertionError(f"the screen doesn't open without a PIN: {keyguard()}")
 
 
 def storage_open():
@@ -738,11 +751,14 @@ def stopped_halfway():
         print("asked directly:", said)
         return said
 
+    print("before anything:", keyguard(), "a lock:", has_a_lock())
     first_pin(PIN_4)
     shot("40-reader-set")
     wait_for_labels("Set a PIN", "Android didn't take the PIN: it lists a fingerprint reader")
-    assert not keyguard()[1]
+    print("after the refused PIN:", keyguard(), "a lock:", has_a_lock())
+    no_lock_now()
     assert "answer: true" in ask(PIN_4, "none")
+    assert has_a_lock() and is_the_pin(PIN_4)
     remove(PIN_4)
     shot("41-reader-remove")
     wait_for_labels("Remove the PIN", "Android didn't remove the PIN: it lists a fingerprint reader")
@@ -752,7 +768,7 @@ def stopped_halfway():
     print("With a fingerprint reader Settings leaves the lock as it is.")
 
     assert "USE_BIOMETRIC" in ask("none", PIN_4)
-    print("halfway:", "asks for a PIN:", keyguard()[1], "Android has it:", is_the_pin(PIN_4))
+    print("halfway:", "a lock:", has_a_lock(), "Android has it:", is_the_pin(PIN_4))
     assert "answer: true" in ask(PIN_4, PIN_4)
     assert is_the_pin(PIN_4)
     lock_and_wake()
