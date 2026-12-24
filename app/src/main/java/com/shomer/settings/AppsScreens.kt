@@ -1,12 +1,12 @@
 package com.shomer.settings
 
+import android.app.Activity
 import android.app.ActivityManager
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.app.PendingIntent
 import android.net.Uri
 import android.provider.Settings
 import android.text.format.Formatter
@@ -46,11 +46,16 @@ object Apps {
         return Hidden.run(am, "forceStopPackage", String::class.java to packageName)
     }
 
-    fun uninstall(context: Context, packageName: String) {
-        if (Protect.app(context, packageName)) return
-        val intent = Intent(context, ScreenActivity::class.java)
-        val pending = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
-        context.packageManager.packageInstaller.uninstall(packageName, pending.intentSender)
+    /**
+     * Android's own "Do you want to uninstall this app?", which removes it and says how it went; null when protected.
+     * Android 11 lets only the app that installed another remove it without that question, so asking
+     * PackageInstaller to do it straight from here removed nothing.
+     */
+    fun uninstallQuestion(context: Context, packageName: String): Intent? {
+        if (Protect.app(context, packageName)) return null
+        @Suppress("DEPRECATION")
+        return Intent(Intent.ACTION_UNINSTALL_PACKAGE, Uri.fromParts("package", packageName, null))
+            .putExtra(Intent.EXTRA_RETURN_RESULT, true)
     }
 
     fun setEnabled(context: Context, packageName: String, on: Boolean): Boolean {
@@ -211,10 +216,14 @@ class AppScreen(private val packageName: String) : Screen("App") {
                 }
             }
             if (!system && !Protect.blocked(context, android.os.UserManager.DISALLOW_UNINSTALL_APPS) && !Protect.blocked(context, android.os.UserManager.DISALLOW_APPS_CONTROL)) {
-                add(Row("Uninstall", if (armed == UNINSTALL) "OK again to uninstall $label" else "") {
-                    confirm(UNINSTALL) {
-                        Apps.uninstall(context, packageName)
-                        say("Uninstalling…")
+                add(Row("Uninstall", "Android asks first") {
+                    Apps.uninstallQuestion(context, packageName)?.let { question ->
+                        host.startForResult(question) { result, _ ->
+                            when {
+                                info() == null -> say("Uninstalled.")
+                                result != Activity.RESULT_CANCELED -> say("Android didn't uninstall it.")
+                            }
+                        }
                     }
                 })
             }
@@ -254,7 +263,6 @@ class AppScreen(private val packageName: String) : Screen("App") {
     private companion object {
         const val STOP = "stop"
         const val DISABLE = "disable"
-        const val UNINSTALL = "uninstall"
         const val CLEAR = "clear"
     }
 }

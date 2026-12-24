@@ -223,6 +223,74 @@ def root():
     subprocess.run(["adb", "wait-for-device"], check=True, timeout=120)
 
 
+def screen():
+    """Everything on the screen now, whichever app draws it."""
+    for _ in range(4):
+        try:
+            adb("shell", "rm", "-f", DEVICE_XML)
+            adb("shell", "uiautomator", "dump", DEVICE_XML)
+            return [n.attrib for n in ET.fromstring(adb("exec-out", "cat", DEVICE_XML)).iter("node")]
+        except (subprocess.SubprocessError, ET.ParseError):
+            time.sleep(0.7)
+    raise AssertionError("no screen to read")
+
+
+def evidence(name):
+    """A picture, the page's text and the log of what just failed."""
+    for what in (
+        lambda: shot(name),
+        lambda: print("on the screen:", [(n.get("package"), n.get("text"), n.get("focused")) for n in screen()
+                                         if n.get("text") or n.get("focused") == "true"]),
+        lambda: Path(f"shots/{name}-log.txt").write_text(adb("logcat", "-d", "-t", "3000")),
+        lambda: print("\n".join([line for line in adb("logcat", "-d", "-t", "3000").splitlines() if re.search(
+            r"ninstall|PackageInstaller|START u0|AndroidRuntime|com\.shomer\.settings", line)][-60:])),
+    ):
+        try:
+            what()
+        except Exception as error:
+            print("evidence missing:", type(error).__name__, error)
+
+
+def installed(package):
+    return f"package:{package}" in adb("shell", "pm", "list", "packages").split()
+
+
+def uninstall_with_the_keys(press_row):
+    """Row 7, then Android's own question: Back leaves the app there, its OK removes it."""
+    def question():
+        for _ in range(20):
+            nodes = screen()
+            if any("packageinstaller" in n.get("package", "") and "uninstall this app" in n.get("text", "").lower() for n in nodes):
+                return
+            time.sleep(0.7)
+        raise AssertionError("Android's uninstall question didn't open")
+
+    press_row(7)
+    question()
+    shot("12-uninstall-question")
+    key("BACK")
+    wait_for_labels("Uninstall")
+    assert installed(AUTHENTICATOR), "removed although Back was pressed"
+    press_row(7)
+    question()
+    for move in (None, "DPAD_RIGHT", "DPAD_RIGHT", "DPAD_DOWN", "DPAD_LEFT"):
+        if move:
+            key(move)
+            time.sleep(0.4)
+        if any(n.get("focused") == "true" and n.get("text", "").upper() == "OK" for n in screen()):
+            break
+    else:
+        raise AssertionError("the keys don't reach OK in Android's question")
+    key("DPAD_CENTER")
+    for _ in range(30):
+        if not installed(AUTHENTICATOR):
+            break
+        time.sleep(1)
+    assert not installed(AUTHENTICATOR), "still installed after Uninstall"
+    wait_for_labels("Not installed", "Uninstalled.")
+    shot("13-uninstalled")
+
+
 def as_system_app(apk):
     """Put the APK where the ROM has it, with the ROM's permissions, and use the rows for real."""
     adb("uninstall", PACKAGE)
@@ -275,9 +343,11 @@ def as_system_app(apk):
     wait_for_labels("Disable")
     assert AUTHENTICATOR not in adb("shell", "pm", "list", "packages", "-d")
     open_page(*page)
-    press_row(7, 2)
-    time.sleep(4)
-    assert AUTHENTICATOR not in adb("shell", "pm", "list", "packages"), "still installed after Uninstall"
+    try:
+        uninstall_with_the_keys(press_row)
+    except BaseException:
+        evidence("12-uninstall-failed")
+        raise
     assert MESSAGES in adb("shell", "pm", "list", "packages")
     print("As the ROM's system app: Force stop, Disable, Enable and Uninstall each did it.")
 
