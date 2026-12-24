@@ -106,9 +106,21 @@ def labels():
 
 
 def open_page(action, *more):
+    """Open a page and wait until it is drawn. "am start -W" can sit for ever on a phone that is still starting up."""
     adb("shell", "am", "force-stop", PACKAGE)
-    adb("shell", "am", "start", "-W", "-a", action, *more, "-p", PACKAGE)
-    time.sleep(1)
+    began = time.monotonic()
+    said = adb("shell", "am", "start", "-a", action, *more, "-p", PACKAGE)
+    assert "Error" not in said, said
+    while time.monotonic() - began < 90:
+        focus = adb("shell", "dumpsys", "window", "|", "grep", "-E", "mCurrentFocus", "||", "true")
+        if PACKAGE + "/" in focus and labels():
+            took = time.monotonic() - began
+            if took > 10:
+                print(f"{action} took {took:.0f} s to open")
+            time.sleep(1)
+            return
+        time.sleep(1)
+    raise AssertionError(f"{action} didn't open in 90 s; in front: {focus}")
 
 
 def type_time(row, digits, half):
@@ -217,6 +229,17 @@ def boot_wait():
     raise AssertionError("the emulator didn't start again")
 
 
+def settled():
+    """The first minute after a start is busy: go on when the home screen is in front and the load has come down."""
+    for _ in range(40):
+        focus = adb("shell", "dumpsys", "window", "|", "grep", "-E", "mCurrentFocus", "||", "true")
+        load = float(adb("shell", "cat", "/proc/loadavg").split()[0])
+        if "auncher" in focus and load < 6:
+            break
+        time.sleep(3)
+    print("after the start: load", load, "in front:", focus)
+
+
 def root():
     subprocess.run(["adb", "root"], timeout=60)
     time.sleep(3)
@@ -243,7 +266,7 @@ def evidence(name):
                                          if n.get("text") or n.get("focused") == "true"]),
         lambda: Path(f"shots/{name}-log.txt").write_text(adb("logcat", "-d", "-t", "3000")),
         lambda: print("\n".join([line for line in adb("logcat", "-d", "-t", "3000").splitlines() if re.search(
-            r"ninstall|PackageInstaller|START u0|AndroidRuntime|com\.shomer\.settings", line)][-60:])),
+            r"ninstall|PackageInstaller|START u0|AndroidRuntime|ANR in|com\.shomer\.settings", line)][-60:])),
     ):
         try:
             what()
@@ -312,10 +335,21 @@ def as_system_app(apk):
     adb("push", str(apk), "/system/priv-app/ShomerSettings/ShomerSettings.apk")
     adb("push", "priv.xml", "/system/etc/permissions/privapp-permissions-shomer.xml")
     adb("shell", "chmod", "644", "/system/priv-app/ShomerSettings/ShomerSettings.apk", "/system/etc/permissions/privapp-permissions-shomer.xml")
-    adb("reboot")
+    # Start Android again over the running system, not the whole emulator. On a quick later start of this
+    # emulator Android looks for installd before it is up, tries again only after a second, and by then has
+    # skipped making the data folders, so an app new in the system image can't be opened ("installd not
+    # found; trying again" in run 51611382826). "stop" leaves installd running.
+    adb("shell", "stop")
+    adb("shell", "setprop", "sys.boot_completed", "0")
+    adb("shell", "start")
     boot_wait()
+    root()
     adb("shell", "wm", "dismiss-keyguard")
+    settled()
     assert "/system/priv-app" in adb("shell", "pm", "path", PACKAGE)
+    # Made by Android itself, never by this test.
+    for folder in ("/data/user_de/0/", "/data/user/0/"):
+        print(adb("shell", "ls", "-ld", folder + PACKAGE).strip())
 
     def press_row(row, times=1):
         key(row)
@@ -343,11 +377,7 @@ def as_system_app(apk):
     wait_for_labels("Disable")
     assert AUTHENTICATOR not in adb("shell", "pm", "list", "packages", "-d")
     open_page(*page)
-    try:
-        uninstall_with_the_keys(press_row)
-    except BaseException:
-        evidence("12-uninstall-failed")
-        raise
+    uninstall_with_the_keys(press_row)
     assert MESSAGES in adb("shell", "pm", "list", "packages")
     print("As the ROM's system app: Force stop, Disable, Enable and Uninstall each did it.")
 
@@ -382,4 +412,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except BaseException:
+        evidence("99-failed")
+        raise
