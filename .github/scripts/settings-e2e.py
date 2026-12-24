@@ -2,9 +2,11 @@
 """Test the Settings UI with the D-pad and number keys on a disposable emulator."""
 
 from pathlib import Path
+import http.server
 import os
 import re
 import subprocess
+import threading
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -15,7 +17,12 @@ MESSAGES = "com.shomer.messages"
 DEVICE_XML = "/data/local/tmp/shomer-settings-e2e.xml"
 
 
+agent = None  # the way in without adb, once Android has stopped it (store_is_owner)
+
+
 def adb(*args):
+    if agent:
+        return agent.adb(*args).decode(errors="replace").strip()
     return subprocess.run(
         ["adb", *args], check=True, text=True, stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT, timeout=40,
@@ -48,7 +55,7 @@ def key(keycode):
 
 def shot(name):
     Path("shots").mkdir(exist_ok=True)
-    Path(f"shots/{name}.png").write_bytes(subprocess.run(
+    Path(f"shots/{name}.png").write_bytes(agent.adb("exec-out", "screencap", "-p") if agent else subprocess.run(
         ["adb", "exec-out", "screencap", "-p"], check=True, stdout=subprocess.PIPE, timeout=40).stdout)
 
 
@@ -471,6 +478,12 @@ def uninstall_with_the_keys(press_row):
     shot("13-uninstalled")
 
 
+def may(*permissions):
+    held = adb("shell", "dumpsys", "package", PACKAGE)
+    for p in permissions:
+        assert f"android.permission.{p}: granted=true" in held, f"Settings didn't get {p}"
+
+
 def into_the_system(apk):
     """Put the APK where the ROM has it, with the ROM's permissions and Android's own signature."""
     adb("uninstall", PACKAGE)
@@ -507,8 +520,8 @@ def into_the_system(apk):
     # Made by Android itself, never by this test.
     for folder in ("/data/user_de/0/", "/data/user/0/"):
         print(adb("shell", "ls", "-ld", folder + PACKAGE).strip())
-    assert "android.permission.ACCESS_KEYGUARD_SECURE_STORAGE: granted=true" in adb("shell", "dumpsys", "package", PACKAGE), \
-        "not signed like this emulator's Android"
+    print("privileged permissions here:", adb("shell", "getprop", "ro.control_privapp_permissions"))
+    may("ACCESS_KEYGUARD_SECURE_STORAGE")
 
 
 def manage_an_app():
@@ -563,8 +576,7 @@ def answer(prompt, text):
 
 def is_the_pin(pin):
     """Asks Android itself, not our page."""
-    r = subprocess.run(["adb", "shell", "locksettings", "verify", "--old", pin], text=True, capture_output=True, timeout=40)
-    return "verified successfully" in r.stdout + r.stderr
+    return "verified successfully" in adb("shell", "locksettings", "verify", "--old", pin, "2>&1", "||", "true")
 
 
 def keyguard():
@@ -599,27 +611,140 @@ def lock_and_wake():
     time.sleep(2)
 
 
-def screen_lock():
-    """Security > Set a PIN, with the keys, as on the phone: set, change, lock, restart, remove, and why it failed."""
-    security = "android.settings.LOCK_SCREEN_SETTINGS"
-    new, again, current = "New PIN, 4 to 16 digits", "The same PIN again", "The current PIN"
+SECURITY = "android.settings.LOCK_SCREEN_SETTINGS"
+NEW, AGAIN, CURRENT = "New PIN, 4 to 16 digits", "The same PIN again", "The current PIN"
 
-    def press(row):
-        key(row)
-        key("DPAD_CENTER")
-        time.sleep(1)
 
-    def change(old, pin):
-        press(1)
-        answer(current, old)
-        answer(new, pin)
-        answer(again, pin)
+def press(row):
+    key(row)
+    key("DPAD_CENTER")
+    time.sleep(1)
 
-    open_page(security)
+
+def first_pin(pin):
+    open_page(SECURITY)
     wait_for_labels("Set a PIN")
     press(1)
-    answer(new, PIN_4)
-    answer(again, PIN_4)
+    answer(NEW, pin)
+    answer(AGAIN, pin)
+
+
+def change(old, pin):
+    press(1)
+    answer(CURRENT, old)
+    answer(NEW, pin)
+    answer(AGAIN, pin)
+
+
+def update_over(apk):
+    """The road of a phone that is in use: the ROM's Settings is in the system, the new one comes as an update."""
+    first_pin(PIN_4)
+    shot("19-old-version")
+    print("the ROM's version:", labels(), "Android has the PIN:", is_the_pin(PIN_4))
+    wait_for_labels("Set a PIN")
+    assert not is_the_pin(PIN_4)
+    assert "Success" in adb("install", "-r", str(apk))
+    assert "/data/app/" in adb("shell", "pm", "path", PACKAGE)
+    print("Updated over the ROM's version.")
+
+
+class Agent:
+    """Hands commands to Agent.java inside the emulator: the Store, as the phone's owner, has Android stop adb."""
+    def __init__(self):
+        self.lock, self.last, self.waiting, self.answers = threading.Condition(), 0, None, {}
+        me = self
+
+        class Talk(http.server.BaseHTTPRequestHandler):
+            def reply(self, data=b"", job=None):
+                self.send_response(200)
+                if job is not None:
+                    self.send_header("X-Id", str(job))
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self):
+                with me.lock:
+                    me.lock.wait_for(lambda: me.waiting, 20)
+                    job = me.waiting
+                self.reply(job[1], job[0]) if job else self.reply()
+
+            def do_POST(self):
+                data = self.rfile.read(int(self.headers["Content-Length"]))
+                m = re.search(r"id=(\d+)&rc=(\d+)", self.path)
+                with me.lock:
+                    me.answers[int(m[1])] = (int(m[2]), data)
+                    if me.waiting and me.waiting[0] == int(m[1]):
+                        me.waiting = None
+                    me.lock.notify_all()
+                self.reply()
+
+            def log_message(self, *args):
+                pass
+
+        threading.Thread(target=http.server.ThreadingHTTPServer(("0.0.0.0", 5701), Talk).serve_forever, daemon=True).start()
+
+    def adb(self, what, *rest):
+        assert what in ("shell", "exec-out", "logcat"), what
+        line = " ".join(rest) if what != "logcat" else "logcat " + " ".join(f"'{a}'" for a in rest)
+        with self.lock:
+            self.last += 1
+            n = self.last
+            self.waiting = (n, line.encode())
+            self.lock.notify_all()
+            if not self.lock.wait_for(lambda: n in self.answers, 60):
+                self.waiting = None
+                raise subprocess.TimeoutExpired(line, 60)
+            rc, out = self.answers.pop(n)
+        if rc:
+            raise subprocess.CalledProcessError(rc, line, out)
+        return out
+
+
+def store_is_owner():
+    """The published Store as device owner, as on the phone, and then the PIN."""
+    global agent
+    apk = "shomer-store-0.1.3.apk"
+    urllib.request.urlretrieve(f"https://github.com/Shomer-TCL/releases/releases/download/com.shomer.store-0.1.3/{apk}", apk)
+    assert "Success" in adb("install", apk)
+    root()
+    adb("push", "agent.jar", "/data/local/tmp/agent.jar")
+    new = Agent()
+    adb("shell", "setsid nohup sh -c 'echo $$ > /acct/cgroup.procs; CLASSPATH=/data/local/tmp/agent.jar exec app_process "
+        "/system/bin com.shomer.test.Agent' >/data/local/tmp/agent.log 2>&1 </dev/null &")
+    assert new.adb("shell", "id", "-u").strip() == b"0"
+    agent = new
+    print(adb("shell", "dpm", "set-device-owner", "com.shomer.store/.core.AdminReceiver"))
+    for _ in range(20):
+        if "no_install_apps" in adb("shell", "dumpsys", "user"):
+            break
+        time.sleep(2)
+    else:
+        raise AssertionError("the Store didn't lock installs")
+    owner = adb("shell", "dumpsys", "device_policy")
+    assert "com.shomer.store" in owner[owner.index("Device Owner"):][:300]
+    first_pin(PIN_4)
+    shot("30-owner-pin-set")
+    wait_for_labels("PIN set", "Change the PIN")
+    assert is_the_pin(PIN_4)
+    change(PIN_4, PIN_16)
+    wait_for_labels("PIN set")
+    assert is_the_pin(PIN_16)
+    lock_and_wake()
+    unlock(PIN_16)
+    open_page(SECURITY)
+    press(2)
+    answer(CURRENT, PIN_16)
+    wait_for_labels("no screen lock now", "Set a PIN")
+    lock_and_wake()
+    assert not keyguard()[1], "still asks for a PIN"
+    print("PIN with the Store as device owner: set, changed, unlocked with, removed.")
+
+
+def screen_lock():
+    """Security > Set a PIN, with the keys, as on the phone: set, change, lock, restart, remove, and why it failed."""
+    may("CREATE_USERS", "STORAGE_INTERNAL")
+    first_pin(PIN_4)
     shot("20-pin-set")
     print("after the first PIN:", labels(), "Android has it:", is_the_pin(PIN_4))
     wait_for_labels("PIN set", "Change the PIN", "Remove the PIN")
@@ -646,13 +771,13 @@ def screen_lock():
     else:
         raise AssertionError("the phone's storage stayed closed after the PIN")
     settled()
-    open_page(security)
+    open_page(SECURITY)
     press(2)
-    answer(current, WRONG)
+    answer(CURRENT, WRONG)
     wait_for_labels("wrong PIN", "Remove the PIN")
     assert is_the_pin(PIN_16)
     press(2)
-    answer(current, PIN_16)
+    answer(CURRENT, PIN_16)
     wait_for_labels("no screen lock now", "Set a PIN")
     shot("22-pin-removed")
     lock_and_wake()
@@ -664,10 +789,7 @@ def screen_lock():
     root()
 
     def refused(name, *words):
-        open_page(security)
-        press(1)
-        answer(new, PIN_4)
-        answer(again, PIN_4)
+        first_pin(PIN_4)
         time.sleep(3)
         shot(name)
         seen = labels()
@@ -714,7 +836,8 @@ def main():
     key("BACK")
     wait_for_labels("Settings", "Network & internet")
     print("Settings launched and opened/returned from Network & internet without writing settings.")
-    if os.environ.get("PART") == "lock":
+    part = os.environ.get("PART")
+    if part in ("lock", "owner"):
         adb("shell", "wm", "size", "240x320")
         adb("shell", "wm", "density", "120")
     else:
@@ -722,9 +845,17 @@ def main():
         one_copy()
         times()
         apps()
-    into_the_system(Path("platform-signed.apk"))
-    if os.environ.get("PART") != "lock":
-        manage_an_app()
+    new = Path("platform-signed.apk")
+    if part == "lock":
+        into_the_system(Path("old-platform-signed.apk"))
+        update_over(new)
+        screen_lock()
+        return
+    into_the_system(new)
+    if part == "owner":
+        store_is_owner()
+        return
+    manage_an_app()
     screen_lock()
 
 

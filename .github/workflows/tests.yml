@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       part:
-        description: 'all, or lock for only the screen lock'
+        description: 'all; lock: the PIN, updated over the version in the ROM; owner: the PIN with the Store as device owner'
         default: all
   # Run the newly installed test pipeline once, without building on unrelated main commits.
   push:
@@ -59,6 +59,14 @@ jobs:
           done
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --key "$RUNNER_TEMP/platform.pk8" --cert "$RUNNER_TEMP/platform.x509.pem" \
             --out platform-signed.apk app/build/outputs/apk/debug/*.apk
+          # The version in ROM 8, signed the same way: the PIN check updates over it.
+          curl -fsSL --retry 6 -o rom.apk https://github.com/Shomer-TCL/releases/releases/download/com.shomer.settings-0.1.2/shomer-settings-0.1.2.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --key "$RUNNER_TEMP/platform.pk8" --cert "$RUNNER_TEMP/platform.x509.pem" \
+            --out old-platform-signed.apk rom.apk
+          # The helper the check uses once the Store has Android stop adb.
+          jar="$ANDROID_HOME/platforms/android-34/android.jar"
+          javac -nowarn -source 8 -target 8 -cp "$jar" -d "$RUNNER_TEMP/agent" .github/scripts/Agent.java
+          "$ANDROID_HOME/build-tools/35.0.0/d8" --min-api 30 --lib "$jar" --output agent.jar $(find "$RUNNER_TEMP/agent" -name '*.class')
       - name: Enable Android emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

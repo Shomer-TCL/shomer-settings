@@ -59,7 +59,8 @@ answering the same actions at the same priority bring back the chooser.
 
 The platform key covers the signature permissions; this file covers the privileged ones. When the
 image enforces privapp permissions (`ro.control_privapp_permissions=enforce`), a missing line
-stops the phone from booting, so keep it in step with the manifest.
+stops the phone from booting, so keep it in step with the manifest. `CREATE_USERS` and
+`STORAGE_INTERNAL` (the screen lock) are signature permissions only and need no line here.
 
 ## The Shomer phone app
 

@@ -3,6 +3,7 @@ package com.shomer.settings
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.os.Process
 import android.os.UserHandle
@@ -15,6 +16,7 @@ import android.util.Log
  *  removing one needs the current PIN first, as Android requires. */
 object Lock {
     private const val TAG = "Settings"
+    private val NEEDED = listOf("ACCESS_KEYGUARD_SECURE_STORAGE", "CREATE_USERS", "STORAGE_INTERNAL")
 
     fun hasPin(context: Context) = context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
 
@@ -34,6 +36,9 @@ object Lock {
      * needs rights for it that Settings doesn't have, so it threw with the PIN already set.
      */
     fun setPin(context: Context, newPin: String?, oldPin: String?): Result = try {
+        // Without one of these Android stops halfway, a removal even after it began: then don't start.
+        NEEDED.firstOrNull { context.checkSelfPermission("android.permission.$it") != PackageManager.PERMISSION_GRANTED }
+            ?.let { throw SecurityException("Settings has no $it") }
         val utilsClass = Class.forName("com.android.internal.widget.LockPatternUtils")
         val utils = utilsClass.getConstructor(Context::class.java).newInstance(context)
         val service = checkNotNull(utilsClass.getMethod("getLockSettings").invoke(utils)) { "no lock service" }
