@@ -6,7 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 
 /** One app the car launcher (AARE) can show on the car's screen. */
-data class CarApp(val packageName: String, val label: String, val chosen: Boolean, val nav: Boolean)
+data class CarApp(val packageName: String, val label: String, val chosen: Boolean, val nav: Boolean, val onlyCar: Boolean = false)
 
 /** AARE's privileged app list, addressed only through an authenticated ROM provider. */
 internal object CarApps {
@@ -54,8 +54,9 @@ internal object CarApps {
                 val l = c.getColumnIndexOrThrow("label")
                 val ch = c.getColumnIndexOrThrow("chosen")
                 val n = c.getColumnIndexOrThrow("nav")
+                val o = c.getColumnIndex("only_car") // Car 0.1.2 and newer
                 buildList {
-                    while (c.moveToNext()) add(CarApp(c.getString(p), c.getString(l), c.getInt(ch) == 1, c.getInt(n) == 1))
+                    while (c.moveToNext()) add(CarApp(c.getString(p), c.getString(l), c.getInt(ch) == 1, c.getInt(n) == 1, o >= 0 && c.getInt(o) == 1))
                 }.sortedWith(compareByDescending<CarApp> { it.chosen }.thenBy { it.label.lowercase() })
             }
         }
@@ -104,6 +105,7 @@ class CarAppsScreen : Screen("Car apps") {
                 val meta = buildString {
                     append(if (app.chosen) "shown" else "hidden")
                     if (app.nav) append(" · navigation")
+                    if (app.onlyCar) append(" · only in the car")
                 }
                 add(Row(app.label, meta, marked = app.chosen) {
                     val current = CarApps.list(context, boundEndpoint)

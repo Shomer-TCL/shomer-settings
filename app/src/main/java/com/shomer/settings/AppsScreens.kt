@@ -20,7 +20,9 @@ object Apps {
         val pm = context.packageManager
         val launchable = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.MATCH_DISABLED_COMPONENTS)
             .map { it.activityInfo.packageName }.toSet()
+        val off = StoreControls.offThePhone(context)
         return pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)
+            .filter { it.packageName !in off }
             .filter { includeSystem || it.packageName in launchable || !isSystem(it) }
             .map { AppItem(it.packageName, pm.getApplicationLabel(it).toString(), isSystem(it), it.enabled) }
             .sortedBy { it.label.lowercase() }

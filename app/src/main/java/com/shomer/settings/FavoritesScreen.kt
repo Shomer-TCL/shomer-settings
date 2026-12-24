@@ -52,8 +52,10 @@ object FavoritesButton {
         val browsers = pm.queryIntentActivities(web, PackageManager.MATCH_ALL or PackageManager.GET_RESOLVED_FILTER)
             .filter { val filter = it.filter; filter == null || filter.countDataAuthorities() == 0 }
             .map { it.activityInfo.packageName }.toSet()
+        val off = StoreControls.offThePhone(context)
         return pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
             .map { it.activityInfo }
+            .filter { it.packageName !in off }
             .filter { it.enabled && it.applicationInfo.enabled && it.packageName !in NEVER && it.packageName !in browsers }
             .distinctBy { it.packageName }
             .map { AppItem(it.packageName, pm.getApplicationLabel(it.applicationInfo).toString(), system = false, enabled = true) }
