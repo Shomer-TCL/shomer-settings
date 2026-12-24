@@ -101,6 +101,40 @@ object DataUsage {
 
 class DataUsageScreen : Screen("Data usage") {
     private var mobile = true
+    private var policy: StorePolicy? = null
+    private var policyLoads = 0
+    private var observer: android.database.ContentObserver? = null
+    private var active = false
+
+    override fun onShow() {
+        active = true
+        observer = StoreControls.observe(context) { if (active) loadPolicy() }
+        loadPolicy()
+    }
+
+    override fun onHide() {
+        active = false
+        StoreControls.unobserve(context, observer)
+        observer = null
+        policyLoads++
+        policy = null
+    }
+
+    private fun loadPolicy() {
+        val load = ++policyLoads
+        val app = context.applicationContext
+        val main = android.os.Handler(app.mainLooper)
+        policy = null
+        refresh()
+        Thread({
+            val read = StoreControls.read(app)
+            main.post {
+                if (load != policyLoads) return@post
+                policy = read
+                refresh()
+            }
+        }, "settings-usage-policy").start()
+    }
 
     override fun subtitle() = "since day ${DataUsage.cycleDay(context)} of the month"
     override fun hint() = "←→ change · ok open · ‹ back"
@@ -118,12 +152,24 @@ class DataUsageScreen : Screen("Data usage") {
         }))
         add(Row("Show apps by", if (mobile) "mobile data" else "Wi-Fi", adjust = { mobile = !mobile }))
         add(header(if (mobile) "Apps on mobile data" else "Apps on Wi-Fi"))
-        val apps = DataUsage.byApp(context, mobile).take(30)
-        if (apps.isEmpty()) add(Row("Nothing used yet"))
-        apps.forEach { (uid, bytes) ->
-            val packageName = context.packageManager.getPackagesForUid(uid)?.singleOrNull()
+        val read = policy
+        if (read == null) {
+            add(Row("Checking app availability…"))
+            return@buildList
+        }
+        val blocked = read.lastKnownBlocked()
+        if (read is StorePolicy.Unavailable) add(Row("App availability unavailable", "OK to retry") { loadPolicy() })
+        val pm = context.packageManager
+        val apps = DataUsage.byApp(context, mobile).mapNotNull { (uid, bytes) ->
+            // A shared UID can name more than one app. Hide the entire row if any is restricted.
+            val packages = runCatching { pm.getPackagesForUid(uid).orEmpty().toList() }.getOrNull()
+                ?: return@mapNotNull null
+            if (packages.any { it in blocked }) null else Triple(uid, bytes, packages.singleOrNull())
+        }.take(30)
+        if (apps.isEmpty() && read !is StorePolicy.Unavailable) add(Row("Nothing used yet"))
+        apps.forEach { (uid, bytes, packageName) ->
             add(Row(DataUsage.appName(context, uid), DataUsage.size(context, bytes)) {
-                if (packageName != null) open(Screens.APP, packageName)
+                if (packageName != null && packageName !in StoreControls.lastKnownBlocked()) open(Screens.APP, packageName)
             })
         }
     }

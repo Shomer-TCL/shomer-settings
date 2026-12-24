@@ -40,6 +40,7 @@ object FavoritesButton {
 
     fun summary(context: Context): String {
         val app = chosen(context) ?: return NOTHING
+        if (app in StoreControls.lastKnownBlocked()) return "restricted"
         val pm = context.packageManager
         return runCatching { pm.getApplicationLabel(pm.getApplicationInfo(app, 0)).toString() }.getOrDefault("an app that's gone")
     }
@@ -65,7 +66,10 @@ object FavoritesButton {
 
 class FavoritesScreen : Screen("Favorites button") {
     private var apps: List<AppItem>? = null
-    /** Labels are read off the main thread; a newer load or onHide drops an older one. */
+    private var unavailable = false
+    private var observer: android.database.ContentObserver? = null
+    private var active = false
+    /** Policy and labels are read off the main thread; a newer load or onHide drops an older one. */
     private var loads = 0
 
     override fun subtitle() = "opens, outside a text box"
@@ -73,21 +77,38 @@ class FavoritesScreen : Screen("Favorites button") {
     override fun hint() = "ok choose · ‹ back"
 
     override fun onShow() {
+        active = true
+        observer = StoreControls.observe(context) { if (active) load() }
+        load()
+    }
+
+    private fun load() {
         val load = ++loads
         val app = context.applicationContext
         val main = android.os.Handler(app.mainLooper)
+        apps = null
+        unavailable = false
+        refresh()
         Thread({
-            val list = runCatching { FavoritesButton.apps(app) }.getOrDefault(emptyList())
+            val policy = StoreControls.read(app)
+            val list = runCatching {
+                FavoritesButton.apps(app).filterNot { it.packageName in policy.lastKnownBlocked() }
+            }.getOrNull()
             main.post {
                 if (load != loads) return@post
-                apps = list
+                apps = list.orEmpty()
+                unavailable = list == null || policy is StorePolicy.Unavailable
                 refresh()
             }
         }, "settings-favorites").start()
     }
 
     override fun onHide() {
+        active = false
+        StoreControls.unobserve(context, observer)
+        observer = null
         loads++
+        apps = null
     }
 
     override fun rows(): List<Row> = buildList {
@@ -95,13 +116,18 @@ class FavoritesScreen : Screen("Favorites button") {
         add(choice("Nothing", null, chosen))
         val list = apps
         if (list == null) add(Row("Loading apps…"))
+        if (unavailable) add(Row("App availability unavailable", "OK to retry") { load() })
         list?.forEach { add(choice(it.label, it.packageName, chosen)) }
     }
 
     private fun choice(title: String, packageName: String?, chosen: String?) = Row(title, marked = packageName == chosen) {
-        if (FavoritesButton.choose(context, packageName)) refresh() else say("Android didn't change it")
+        if (packageName != null && (packageName in StoreControls.lastKnownBlocked() ||
+                apps?.none { it.packageName == packageName } != false)) {
+            say("App unavailable")
+        } else if (FavoritesButton.choose(context, packageName)) refresh() else say("Android didn't change it")
     }
 
     override fun jump(from: Int, direction: Int) =
-        jumpByKey(listOf<Char?>(null) + apps.orEmpty().map { it.label.firstOrNull()?.uppercaseChar() }, from, direction)
+        jumpByKey(List<Char?>(if (unavailable) 2 else 1) { null } +
+            apps.orEmpty().map { it.label.firstOrNull()?.uppercaseChar() }, from, direction)
 }

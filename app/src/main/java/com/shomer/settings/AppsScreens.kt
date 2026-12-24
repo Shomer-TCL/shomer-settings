@@ -115,17 +115,31 @@ class AppsScreen : Screen("Apps") {
     private var showSystem = false
     private var apps: List<AppItem> = emptyList()
 
-    override fun subtitle() = "${apps.size} apps" + if (showSystem) ", system apps included" else ""
+    override fun subtitle() = when {
+        loading -> "Loading apps…"
+        unavailable -> "App availability could not be checked"
+        else -> "${apps.size} apps" + if (showSystem) ", system apps included" else ""
+    }
 
-    /** Apps.list loads every label: done off the main thread; a newer load or onHide drops an older one. */
+    /** Policy and labels load off the main thread. No stale load may replace a newer page. */
     private var loads = 0
-    private var loading = false
+    private var loading = true
+    private var unavailable = false
+    private var observer: android.database.ContentObserver? = null
+    private var active = false
 
-    override fun onShow() = load()
+    override fun onShow() {
+        active = true
+        observer = StoreControls.observe(context) { if (active) load() }
+        load()
+    }
 
     override fun onHide() {
+        active = false
+        StoreControls.unobserve(context, observer)
+        observer = null
         loads++
-        loading = false
+        loading = true
     }
 
     private fun load() {
@@ -134,11 +148,17 @@ class AppsScreen : Screen("Apps") {
         val system = showSystem
         val main = android.os.Handler(app.mainLooper)
         loading = true
+        unavailable = false
+        refresh()
         Thread({
-            val list = runCatching { Apps.list(app, system) }.getOrDefault(emptyList())
+            val policy = StoreControls.read(app)
+            val list = runCatching {
+                Apps.list(app, system).filterNot { it.packageName in policy.lastKnownBlocked() }
+            }.getOrNull()
             main.post {
                 if (load != loads) return@post
-                apps = list
+                apps = list.orEmpty()
+                unavailable = list == null || policy is StorePolicy.Unavailable
                 loading = false
                 refresh()
             }
@@ -149,16 +169,22 @@ class AppsScreen : Screen("Apps") {
         // No link to Android's permission manager: from there anyone could take permissions away
         // from the filter or the MDM. Each app's own page has its permissions (Protect guards those).
         add(header("All apps"))
-        if (loading && apps.isEmpty()) add(Row("Loading apps…"))
+        if (loading) {
+            add(Row("Loading apps…"))
+            return@buildList
+        }
+        if (unavailable) add(Row("App availability unavailable", "OK to retry") { load() })
         apps.forEach { app ->
             add(Row(app.label, listOfNotNull(app.packageName, if (!app.enabled) "turned off" else null).joinToString(" · ")) {
-                open(Screens.APP, app.packageName)
+                if (app.packageName !in StoreControls.lastKnownBlocked()) open(Screens.APP, app.packageName)
             })
         }
     }
 
     override fun jump(from: Int, direction: Int) =
-        jumpByKey(listOf<Char?>(null, null, null) + apps.map { it.label.firstOrNull()?.uppercaseChar() }, from, direction)
+        if (loading) null
+        else jumpByKey(List<Char?>(if (unavailable) 4 else 3) { null } +
+            apps.map { it.label.firstOrNull()?.uppercaseChar() }, from, direction)
 
     override fun menu() = listOf(
         (if (showSystem) "Hide system apps" else "Show system apps") to {
@@ -171,6 +197,33 @@ class AppsScreen : Screen("Apps") {
 /** One app: what it is, and what can be done with it. */
 class AppScreen(private val packageName: String) : Screen("App") {
     private var armed: String? = null
+    private var policy: StorePolicy? = null
+    private var policyLoads = 0
+    private var observer: android.database.ContentObserver? = null
+    private var active = false
+
+    override fun onShow() {
+        active = true
+        observer = StoreControls.observe(context) { if (active) loadPolicy() }
+        loadPolicy()
+    }
+
+    private fun loadPolicy() {
+        val load = ++policyLoads
+        val app = context.applicationContext
+        val main = android.os.Handler(app.mainLooper)
+        policy = null
+        armed = null
+        refresh()
+        Thread({
+            val read = StoreControls.read(app)
+            main.post {
+                if (load != policyLoads) return@post
+                policy = read
+                refresh()
+            }
+        }, "settings-app-policy").start()
+    }
 
     private fun info(): ApplicationInfo? = runCatching {
         context.packageManager.getApplicationInfo(packageName, PackageManager.MATCH_DISABLED_COMPONENTS)
@@ -179,6 +232,11 @@ class AppScreen(private val packageName: String) : Screen("App") {
     override fun subtitle() = packageName
 
     override fun rows(): List<Row> {
+        val read = policy ?: return listOf(Row("Checking app availability…"))
+        if (packageName in read.lastKnownBlocked()) return buildList {
+            add(Row("App unavailable", "Restricted by parental controls"))
+            if (read is StorePolicy.Unavailable) add(Row("App availability unavailable", "OK to retry") { loadPolicy() })
+        }
         val pm = context.packageManager
         val info = info() ?: return listOf(Row("Not installed", packageName))
         val label = pm.getApplicationLabel(info).toString()
@@ -187,6 +245,7 @@ class AppScreen(private val packageName: String) : Screen("App") {
         val notifications = Apps.notificationsOn(context, packageName, info.uid)
         val launch = pm.getLaunchIntentForPackage(packageName)
         return buildList {
+            if (read is StorePolicy.Unavailable) add(Row("App availability unavailable", "OK to retry") { loadPolicy() })
             add(Row(label, listOfNotNull(version.ifEmpty { null }, if (system) "system app" else null, Formatter.formatShortFileSize(context, Apps.size(info))).joinToString(" · ")))
             if (launch != null) add(Row("Open") { start(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) })
             add(Row("Notifications", onOff(notifications), adjust = {
@@ -251,6 +310,11 @@ class AppScreen(private val packageName: String) : Screen("App") {
     }
 
     override fun onHide() {
+        active = false
+        StoreControls.unobserve(context, observer)
+        observer = null
+        policyLoads++
+        policy = null
         armed = null
     }
 
