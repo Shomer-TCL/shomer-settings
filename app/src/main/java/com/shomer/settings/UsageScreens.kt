@@ -69,6 +69,13 @@ object DataUsage {
         totals.entries.filter { it.value > 0 }.sortedByDescending { it.value }.map { it.key to it.value }
     }.getOrDefault(emptyList())
 
+    /** [usage] without the apps in [off]: what parental controls keep off the phone has no row, not even a name. */
+    fun without(context: Context, usage: List<Pair<Int, Long>>, off: Set<String>): List<Pair<Int, Long>> {
+        if (off.isEmpty()) return usage
+        val pm = context.packageManager
+        return usage.filter { (uid, _) -> pm.getPackagesForUid(uid).let { it.isNullOrEmpty() || it.any { name -> name !in off } } }
+    }
+
     fun size(context: Context, bytes: Long?) = bytes?.let { Formatter.formatShortFileSize(context, it) } ?: "unknown"
 
     fun summary(context: Context): String {
@@ -102,6 +109,14 @@ object DataUsage {
 class DataUsageScreen : Screen("Data usage") {
     private var mobile = true
 
+    /** Asked once each time the page comes up, and waited for, so a blocked app isn't listed even for a moment. */
+    private var off: Set<String>? = null
+    private fun offThePhone() = off ?: StoreControls.offThePhone(context).also { off = it }
+
+    override fun onShow() {
+        off = null
+    }
+
     override fun subtitle() = "since day ${DataUsage.cycleDay(context)} of the month"
     override fun hint() = "←→ change · ok open · ‹ back"
 
@@ -118,7 +133,7 @@ class DataUsageScreen : Screen("Data usage") {
         }))
         add(Row("Show apps by", if (mobile) "mobile data" else "Wi-Fi", adjust = { mobile = !mobile }))
         add(header(if (mobile) "Apps on mobile data" else "Apps on Wi-Fi"))
-        val apps = DataUsage.byApp(context, mobile).take(30)
+        val apps = DataUsage.without(context, DataUsage.byApp(context, mobile), offThePhone()).take(30)
         if (apps.isEmpty()) add(Row("Nothing used yet"))
         apps.forEach { (uid, bytes) ->
             val packageName = context.packageManager.getPackagesForUid(uid)?.singleOrNull()

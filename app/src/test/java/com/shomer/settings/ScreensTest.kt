@@ -127,6 +127,21 @@ class ScreensTest {
     }
 
     @Test
+    fun `data usage has no row for an app parental controls keep off the phone`() {
+        val packages = shadowOf(context.packageManager)
+        packages.setPackagesForUid(10101, "com.example.blocked")
+        packages.setPackagesForUid(10102, "com.example.car")
+        packages.setPackagesForUid(10103, "com.example.allowed")
+        packages.setPackagesForUid(10104, "com.example.blocked", "com.example.shares")
+        val usage = listOf(10101 to 50L, 10102 to 40L, 10103 to 30L, 10104 to 20L, 1000 to 10L, -4 to 5L)
+        Robolectric.setupContentProvider(ParentalStub::class.java, "com.shomer.store.parental")
+        ParentalStub.on = true
+        assertEquals(listOf(10103, 10104, 1000, -4), DataUsage.without(context, usage, StoreControls.offThePhone(context)).map { it.first })
+        ParentalStub.on = false
+        assertEquals(usage, DataUsage.without(context, usage, StoreControls.offThePhone(context)))
+    }
+
+    @Test
     fun `OK on a section opens its page, and Back closes a page`() {
         val activity = launch(Intent(context, ScreenActivity::class.java))
         // OK and Back act when let go (the D-pad pattern), so each press is a down and an up.
