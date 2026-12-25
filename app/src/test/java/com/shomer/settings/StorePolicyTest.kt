@@ -69,4 +69,26 @@ class StorePolicyTest {
         assertEquals(StorePolicy.Unavailable(emptySet()), memory.finish(memory.begin(), StorePolicy.Absent))
         assertEquals(StorePolicy.Unavailable(emptySet()), memory.finish(memory.begin(), StorePolicy.Legacy))
     }
+
+    @Test fun validatedCheckpointKeepsRestrictionsAcrossNewMemoryAndOnlyValidOffClears() {
+        val first = StorePolicyMemory()
+        val installation = "10:20:5"
+        val active = known(true, 9)
+        assertEquals(active, first.finish(first.begin(), active, installation))
+        val restart = StorePolicyMemory(first.snapshot())
+        assertEquals(restricted, restart.currentlyBlocked())
+        assertEquals(StorePolicy.Unavailable(restricted), restart.finish(restart.begin(), StorePolicy.Absent))
+        assertEquals(StorePolicy.Unavailable(restricted), restart.finish(restart.begin(), StorePolicy.Legacy))
+        assertEquals(StorePolicy.Unavailable(restricted), restart.finish(restart.begin(), StorePolicy.Unavailable(emptySet())))
+        assertEquals(StorePolicy.Unavailable(restricted), restart.finish(restart.begin(), known(false, 8), installation))
+        assertEquals(StorePolicy.Unavailable(restricted), restart.finish(restart.begin(), known(false, 9), installation))
+        val off = known(false, 10)
+        assertEquals(off, restart.finish(restart.begin(), off, installation))
+        val afterOff = StorePolicyMemory(restart.snapshot())
+        assertEquals(emptySet<String>(), afterOff.currentlyBlocked())
+        assertEquals(StorePolicy.Unavailable(emptySet()), afterOff.finish(afterOff.begin(), StorePolicy.Absent))
+
+        val marker = StorePolicyMemory(StorePolicySnapshot(seenModernProducer = true))
+        assertEquals(StorePolicy.Unavailable(emptySet()), marker.finish(marker.begin(), StorePolicy.Legacy))
+    }
 }

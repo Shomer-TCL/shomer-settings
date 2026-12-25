@@ -32,20 +32,29 @@ internal object StorePolicyRow {
                 val item = part.trim()
                 if (item.length < 3 || item.first() != '"' || item.last() != '"') return null
                 val id = item.substring(1, item.lastIndex)
-                if (!packageId.matches(id) || !ids.add(id)) return null
+                if (!packageId.matches(id) || !ids.add(id) || ids.size > 10_000) return null
             }
         }
         return StorePolicy.Known(enabled == 1L, ids.toSet(), revision)
     }
 }
 
+/** The validated, app-private checkpoint; no password, credential or other app data. */
+internal data class StorePolicySnapshot(
+    val seenModernProducer: Boolean = false,
+    val lastState: StorePolicy.Known? = null,
+    val lastInstallation: String? = null,
+)
+
 /** A failed response never becomes "off", and older worker results never replace newer ones. */
-internal class StorePolicyMemory {
+internal class StorePolicyMemory(initial: StorePolicySnapshot = StorePolicySnapshot()) {
     private var requested = 0L
-    private var lastBlocked: Set<String> = emptySet()
-    private var lastState: StorePolicy.Known? = null
-    private var lastInstallation: String? = null
-    private var seenModernProducer = false
+    private var lastBlocked: Set<String> = initial.lastState?.blockedOrNull().orEmpty()
+    private var lastState: StorePolicy.Known? = initial.lastState
+    private var lastInstallation: String? = initial.lastInstallation
+    private var seenModernProducer = initial.seenModernProducer || initial.lastState != null
+
+    @Synchronized fun snapshot(): StorePolicySnapshot = StorePolicySnapshot(seenModernProducer, lastState, lastInstallation)
 
     @Synchronized fun currentlyBlocked(): Set<String> = lastBlocked
 
