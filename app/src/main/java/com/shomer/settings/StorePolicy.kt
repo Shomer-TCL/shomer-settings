@@ -45,13 +45,16 @@ internal class StorePolicyMemory {
     private var lastBlocked: Set<String> = emptySet()
     private var lastState: StorePolicy.Known? = null
     private var lastInstallation: String? = null
+    private var seenModernProducer = false
 
     @Synchronized fun currentlyBlocked(): Set<String> = lastBlocked
 
     @Synchronized fun begin(): Long = ++requested
 
-    @Synchronized fun finish(request: Long, state: StorePolicy, installation: String? = null): StorePolicy {
+    @Synchronized fun finish(request: Long, state: StorePolicy, installation: String? = null,
+                             modernProducer: Boolean = false): StorePolicy {
         if (request != requested) return StorePolicy.Unavailable(lastBlocked)
+        if (modernProducer || state is StorePolicy.Known) seenModernProducer = true
         return when (state) {
             is StorePolicy.Known -> {
                 if (lastInstallation == installation &&
@@ -64,10 +67,10 @@ internal class StorePolicyMemory {
                 state
             }
             StorePolicy.Absent, StorePolicy.Legacy -> {
-                lastBlocked = emptySet()
-                lastState = null
-                lastInstallation = null
-                state
+                // A modern producer seen earlier may be temporarily inaccessible, removed or downgraded.
+                // Only a valid explicit off row can clear its effective restrictions; a genuinely initial
+                // absent/legacy installation remains compatible with the ordinary older Store.
+                if (seenModernProducer) StorePolicy.Unavailable(lastBlocked) else state
             }
             is StorePolicy.Unavailable -> StorePolicy.Unavailable(lastBlocked)
         }

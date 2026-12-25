@@ -18,7 +18,8 @@ internal object StoreControls {
     private val COLUMNS = arrayOf("enabled", "blocked_packages", "revision")
     private val memory = StorePolicyMemory()
 
-    private data class Reading(val state: StorePolicy, val installation: String? = null)
+    private data class Reading(val state: StorePolicy, val installation: String? = null,
+                               val modernProducer: Boolean = false)
 
     fun read(context: Context): StorePolicy {
         val request = memory.begin()
@@ -27,7 +28,7 @@ internal object StoreControls {
         } catch (_: Exception) {
             Reading(StorePolicy.Unavailable(emptySet()))
         }
-        return memory.finish(request, reading.state, reading.installation)
+        return memory.finish(request, reading.state, reading.installation, reading.modernProducer)
     }
 
     fun lastKnownBlocked(): Set<String> = memory.currentlyBlocked()
@@ -52,36 +53,46 @@ internal object StoreControls {
     @Suppress("DEPRECATION")
     private fun query(context: Context): Reading {
         val pm = context.packageManager
-        val unavailable = Reading(StorePolicy.Unavailable(emptySet()))
+        val unavailable = Reading(StorePolicy.Unavailable(emptySet()), modernProducer = true)
         val info = try {
             pm.getPackageInfo(STORE, PackageManager.GET_PROVIDERS or PackageManager.MATCH_DISABLED_COMPONENTS)
         } catch (_: PackageManager.NameNotFoundException) {
-            // Settings declares QUERY_ALL_PACKAGES. Only confirmed package absence is off.
+            // Initial confirmed package absence remains compatible; memory preserves prior modern restrictions.
             return Reading(StorePolicy.Absent)
         }
         val version = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
         val declared = info.providers.orEmpty().any { AUTHORITY in it.authority.orEmpty().split(';') }
         if (!declared) {
-            return if (version in 1L until FIRST_PROVIDER_VERSION) Reading(StorePolicy.Legacy) else unavailable
+            return when {
+                version in 1L until FIRST_PROVIDER_VERSION -> Reading(StorePolicy.Legacy)
+                version >= FIRST_PROVIDER_VERSION -> unavailable
+                else -> Reading(StorePolicy.Unavailable(emptySet()))
+            }
         }
 
-        val provider = pm.resolveContentProvider(AUTHORITY, 0) ?: return unavailable
-        if (provider.packageName != STORE || !provider.exported || !provider.enabled ||
-            provider.readPermission != PERMISSION ||
-            context.checkSelfPermission(PERMISSION) != PackageManager.PERMISSION_GRANTED ||
-            pm.checkSignatures(context.packageName, STORE) != PackageManager.SIGNATURE_MATCH) return unavailable
+        // Once the ordinary authority is declared, even query/permission exceptions prove a
+        // modern producer was observed; they never make a later disappearance look legacy.
+        return try {
+            val provider = pm.resolveContentProvider(AUTHORITY, 0) ?: return unavailable
+            if (provider.packageName != STORE || !provider.exported || !provider.enabled ||
+                provider.readPermission != PERMISSION ||
+                context.checkSelfPermission(PERMISSION) != PackageManager.PERMISSION_GRANTED ||
+                pm.checkSignatures(context.packageName, STORE) != PackageManager.SIGNATURE_MATCH) return unavailable
 
-        val state = context.contentResolver.query(URI, COLUMNS, null, null, null)?.use { cursor ->
-            if (cursor.count != 1 || !cursor.moveToFirst()) return@use null
-            val enabled = cursor.getColumnIndex("enabled")
-            val blocked = cursor.getColumnIndex("blocked_packages")
-            val revision = cursor.getColumnIndex("revision")
-            if (enabled < 0 || blocked < 0 || revision < 0 ||
-                cursor.getType(enabled) != Cursor.FIELD_TYPE_INTEGER ||
-                cursor.getType(blocked) != Cursor.FIELD_TYPE_STRING ||
-                cursor.getType(revision) != Cursor.FIELD_TYPE_INTEGER) return@use null
-            StorePolicyRow.decode(cursor.getLong(enabled), cursor.getString(blocked), cursor.getLong(revision))
-        } ?: return unavailable
-        return Reading(state, "${info.firstInstallTime}:${info.lastUpdateTime}:$version")
+            val state = context.contentResolver.query(URI, COLUMNS, null, null, null)?.use { cursor ->
+                if (cursor.count != 1 || !cursor.moveToFirst()) return@use null
+                val enabled = cursor.getColumnIndex("enabled")
+                val blocked = cursor.getColumnIndex("blocked_packages")
+                val revision = cursor.getColumnIndex("revision")
+                if (enabled < 0 || blocked < 0 || revision < 0 ||
+                    cursor.getType(enabled) != Cursor.FIELD_TYPE_INTEGER ||
+                    cursor.getType(blocked) != Cursor.FIELD_TYPE_STRING ||
+                    cursor.getType(revision) != Cursor.FIELD_TYPE_INTEGER) return@use null
+                StorePolicyRow.decode(cursor.getLong(enabled), cursor.getString(blocked), cursor.getLong(revision))
+            } ?: return unavailable
+            Reading(state, "${info.firstInstallTime}:${info.lastUpdateTime}:$version", modernProducer = true)
+        } catch (_: Exception) {
+            unavailable
+        }
     }
 }

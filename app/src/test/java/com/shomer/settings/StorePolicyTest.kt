@@ -43,8 +43,30 @@ class StorePolicyTest {
         val current = memory.begin()
         assertEquals(known(), memory.finish(current, known(), "install"))
         assertEquals(StorePolicy.Unavailable(restricted), memory.finish(old, StorePolicy.Absent))
-        assertEquals(emptySet<String>(), memory.finish(memory.begin(), StorePolicy.Legacy).blockedOrNull())
-        assertEquals(emptySet<String>(), memory.finish(memory.begin(), StorePolicy.Absent).blockedOrNull())
-        assertTrue(memory.finish(memory.begin(), StorePolicy.Unavailable(emptySet())) is StorePolicy.Unavailable)
+        assertEquals(StorePolicy.Unavailable(restricted), memory.finish(memory.begin(), StorePolicy.Legacy))
+        assertEquals(StorePolicy.Unavailable(restricted), memory.finish(memory.begin(), StorePolicy.Absent))
+        assertEquals(restricted, memory.currentlyBlocked())
+        // A valid explicit off response—not a disappearance/downgrade—clears restrictions.
+        assertEquals(emptySet<String>(), memory.finish(memory.begin(), known(false, 10), "install").blockedOrNull())
+        assertEquals(StorePolicy.Unavailable(emptySet()), memory.finish(memory.begin(), StorePolicy.Absent))
+
+        val initial = StorePolicyMemory()
+        assertEquals(StorePolicy.Legacy, initial.finish(initial.begin(), StorePolicy.Legacy))
+        assertEquals(StorePolicy.Absent, initial.finish(initial.begin(), StorePolicy.Absent))
+        assertTrue(initial.finish(initial.begin(), StorePolicy.Unavailable(emptySet())) is StorePolicy.Unavailable)
+        assertEquals(StorePolicy.Absent, initial.finish(initial.begin(), StorePolicy.Absent))
+    }
+
+    @Test fun modernProviderSeenBeforeFirstValidResponseIsNotLaterMistakenForLegacy() {
+        val memory = StorePolicyMemory()
+        val old = memory.begin()
+        val current = memory.begin()
+        // A stale worker must not mark the current producer modern.
+        assertEquals(StorePolicy.Absent, memory.finish(current, StorePolicy.Absent))
+        assertEquals(StorePolicy.Unavailable(emptySet()), memory.finish(old, StorePolicy.Unavailable(emptySet()), modernProducer = true))
+        assertEquals(StorePolicy.Legacy, memory.finish(memory.begin(), StorePolicy.Legacy))
+        assertEquals(StorePolicy.Unavailable(emptySet()), memory.finish(memory.begin(), StorePolicy.Unavailable(emptySet()), modernProducer = true))
+        assertEquals(StorePolicy.Unavailable(emptySet()), memory.finish(memory.begin(), StorePolicy.Absent))
+        assertEquals(StorePolicy.Unavailable(emptySet()), memory.finish(memory.begin(), StorePolicy.Legacy))
     }
 }
