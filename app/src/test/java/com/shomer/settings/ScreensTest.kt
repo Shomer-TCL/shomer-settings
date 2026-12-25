@@ -88,7 +88,7 @@ class ScreensTest {
         override fun onCreate() = true
         override fun call(method: String, arg: String?, extras: android.os.Bundle?) = android.os.Bundle().apply {
             putBoolean("on", on)
-            putStringArrayList("blocked", arrayListOf("com.example.blocked"))
+            putStringArrayList("blocked", ArrayList(blocked))
             putStringArrayList("car", arrayListOf("com.example.car"))
         }
         override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?) = null
@@ -96,7 +96,7 @@ class ScreensTest {
         override fun insert(uri: Uri, values: android.content.ContentValues?): Uri? = null
         override fun delete(uri: Uri, s: String?, a: Array<String>?) = 0
         override fun update(uri: Uri, v: android.content.ContentValues?, s: String?, a: Array<String>?) = 0
-        companion object { var on = true }
+        companion object { var on = true; var blocked = listOf("com.example.blocked") }
     }
 
     @Test
@@ -124,6 +124,23 @@ class ScreensTest {
         assertTrue(rows(names[2]).toString(), "Open" in rows(names[2]))
         ParentalStub.on = false
         names.forEach { assertTrue("$it: ${rows(it)}", "Open" in rows(it)) }
+    }
+
+    @Test
+    fun `the car's page says when Car itself is blocked`() {
+        Robolectric.setupContentProvider(ParentalStub::class.java, "com.shomer.store.parental")
+        val field = ScreenActivity::class.java.getDeclaredField("rows").apply { isAccessible = true }
+        fun rows() = (field.get(launch(ScreenActivity.intentFor(context, Screens.CAR_APPS))) as List<*>).map { (it as Row).title }
+        try {
+            ParentalStub.on = true
+            assertEquals(listOf("The car app isn't on this phone"), rows())
+            ParentalStub.blocked = listOf("com.shomer.aare")
+            assertEquals(listOf("Car is blocked"), rows())
+            ParentalStub.on = false
+            assertEquals(listOf("The car app isn't on this phone"), rows())
+        } finally {
+            ParentalStub.blocked = listOf("com.example.blocked")
+        }
     }
 
     @Test

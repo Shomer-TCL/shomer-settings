@@ -87,6 +87,7 @@ class CarAppsScreen : Screen("Car apps") {
     private var apps: List<CarApp>? = null
     private var selectedEndpoint: CarAppsEndpoint? = null
     private var asked = false
+    private var blocked = false
 
     override fun subtitle() = CarApps.state(context, selectedEndpoint).ifEmpty { "apps on the car's screen" }
     override fun hint() = "ok show/hide · ‹ back · * menu"
@@ -94,13 +95,20 @@ class CarAppsScreen : Screen("Car apps") {
     override fun onShow() {
         selectedEndpoint = CarApps.endpoint(context)
         apps = CarApps.list(context, selectedEndpoint)
+        lookWhyNot()
         asked = true
+    }
+
+    /** No answer: the Store's parental controls may have taken the car app off the phone. */
+    private fun lookWhyNot() {
+        blocked = apps == null && CarAppsEndpoint.packageName in StoreControls.offThePhone(context)
     }
 
     override fun rows(): List<Row> {
         // Before the first answer this row only fills the page: the ring isn't kept on it then.
         val empty = "none".takeIf { asked }
-        val list = apps ?: return listOf(Row(if (CarApps.installed(context)) "The car app didn't answer" else "The car app isn't on this phone", key = empty))
+        val list = apps ?: return listOf(if (blocked) Row("Car is blocked", "by the Store's parental controls", key = empty)
+            else Row(if (CarApps.installed(context)) "The car app didn't answer" else "The car app isn't on this phone", key = empty))
         if (list.isEmpty()) return listOf(Row("No apps to show", key = empty))
         val boundEndpoint = selectedEndpoint
         return buildList {
@@ -115,7 +123,9 @@ class CarAppsScreen : Screen("Car apps") {
                     val current = CarApps.list(context, boundEndpoint)
                     val live = current?.firstOrNull { it.packageName == app.packageName }
                     apps = current
+                    lookWhyNot()
                     when {
+                        blocked -> say("Car is blocked")
                         current == null -> say("the car app didn't answer")
                         live == null -> say("that app is no longer available")
                         live.chosen != app.chosen -> say("that app's setting changed; choose it again")
