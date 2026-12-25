@@ -116,7 +116,7 @@ class RingTest {
         page.field<EditText>("input").setText("12345678")
         page.press(KeyEvent.KEYCODE_DPAD_CENTER)
         val again = shadowOf(page).nextStartedActivity
-        scan("Cafe" to -40, "New" to -50, "Harbor" to -80, caps = "[WPA2-PSK-CCMP][ESS]")
+        scan("New" to -40, "Cafe" to -60, "Harbor" to -80, caps = "[WPA2-PSK-CCMP][ESS]")
         assertEquals("Cafe", page(again).ring)
     }
 
