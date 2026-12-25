@@ -154,9 +154,13 @@ open class ScreenActivity : Activity(), ScreenHost {
         )
         // TCL's MenuBar: always hidden (feature 15 was asked for before onCreate by SettingsApp)
         TclMenuBar.afterContent(this)
+        var start = intent.getIntExtra(EXTRA_ROW, -1).takeIf { it >= 0 } ?: runCatching { screen.initialRow() }.getOrDefault(0)
         rows = rowsOf()
+        // After typing: the ring goes back to the same network or device, listed only once the page shows ([refresh]).
+        intent.getStringExtra(EXTRA_KEY)?.let { key ->
+            keepRow(rows, key, intent.getStringExtra(EXTRA_TITLE).orEmpty(), start).let { (kept, at) -> rows = kept; start = at }
+        }
         rowListView.notifyDataChanged()
-        val start = intent.getIntExtra(EXTRA_ROW, -1).takeIf { it >= 0 } ?: runCatching { screen.initialRow() }.getOrDefault(0)
         rowListView.setSelectedIndex(start.coerceIn(0, rows.lastIndex.coerceAtLeast(0)))
         render()
     }
@@ -228,8 +232,17 @@ open class ScreenActivity : Activity(), ScreenHost {
     }
 
     override fun refresh() {
+        val at = rowListView.selectedIndex
+        val row = rows.getOrNull(at)
+        val key = row?.key
         rows = rowsOf()
-        rowListView.notifyDataChanged()
+        if (key == null) {
+            rowListView.notifyDataChanged()
+        } else {
+            val (kept, place) = keepRow(rows, key, row.title, at)
+            rows = kept
+            rowListView.setSelectedIndex(place)
+        }
         render()
     }
 
@@ -367,6 +380,8 @@ open class ScreenActivity : Activity(), ScreenHost {
         val again = intentFor(this, page.first, page.second)
             .putExtra(EXTRA_VISIT, visit)
             .putExtra(EXTRA_ROW, rowListView.selectedIndex)
+            .putExtra(EXTRA_KEY, rows.getOrNull(rowListView.selectedIndex)?.key)
+            .putExtra(EXTRA_TITLE, rows.getOrNull(rowListView.selectedIndex)?.title)
             .putExtra(EXTRA_MESSAGE, message)
             .addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT)
         (screen as? SearchScreen)?.let { again.putExtra(EXTRA_SEARCH_QUERY, it.query) }
@@ -545,6 +560,8 @@ open class ScreenActivity : Activity(), ScreenHost {
         const val EXTRA_SCREEN = "com.shomer.settings.SCREEN"
         const val EXTRA_ARG = "com.shomer.settings.ARG"
         private const val EXTRA_ROW = "com.shomer.settings.ROW"
+        private const val EXTRA_KEY = "com.shomer.settings.KEY"
+        private const val EXTRA_TITLE = "com.shomer.settings.TITLE"
         private const val EXTRA_MESSAGE = "com.shomer.settings.MESSAGE"
         internal const val EXTRA_VISIT = "com.shomer.settings.VISIT"
         private const val EXTRA_SEARCH_QUERY = "com.shomer.settings.SEARCH_QUERY"

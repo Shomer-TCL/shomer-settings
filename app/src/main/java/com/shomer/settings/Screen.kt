@@ -6,15 +6,27 @@ import android.content.Intent
 /** One row of a screen: a title over a dim line of details. [ok] runs on OK; [adjust] on Left and
  *  Right (-1 / +1), for a value changed in place. A [header] row names the rows under it and
  *  can't be selected; a row with neither [ok] nor [adjust] only informs. A [marked] row carries a
- *  tick (the choice in use, a layout that's on). */
+ *  tick (the choice in use, a layout that's on). A row with a [key] stands for one thing (a network,
+ *  a device, an app) on a page whose rows come, go and change places: [ScreenActivity.refresh] keeps
+ *  the ring on that thing, not on its place in the list. */
 class Row(
     val title: String,
     val meta: String = "",
     val marked: Boolean = false,
     val header: Boolean = false,
     val adjust: ((Int) -> Unit)? = null,
+    val key: String? = null,
     val ok: (() -> Unit)? = null,
 )
+
+/** The place of the row standing for [key] in [rows]. When it's gone, a row with its [title] stays at
+ *  [place] and says so. It has nothing to do on OK, so OK can't reach whatever moved up into its place. */
+internal fun keepRow(rows: List<Row>, key: String, title: String, place: Int): Pair<List<Row>, Int> {
+    val now = rows.indexOfFirst { it.key == key }
+    if (now >= 0) return rows to now
+    val at = place.coerceIn(0, rows.size)
+    return rows.take(at) + Row(title, "not in the list any more", key = key) + rows.drop(at) to at
+}
 
 fun header(title: String) = Row(title, header = true)
 

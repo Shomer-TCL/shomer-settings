@@ -182,10 +182,10 @@ class WifiScreen : Screen("Wi-Fi") {
         }))
         if (!on) return@buildList
         add(header("Networks"))
-        if (networks.isEmpty()) add(Row("Looking for networks…"))
+        if (networks.isEmpty()) add(Row("Looking for networks…", key = "looking"))
         val connected = Network.connectedSsid(context)
         networks.forEach { network ->
-            add(Row(network.ssid, describe(network, connected), marked = network.ssid == connected) { choose(network, connected) })
+            add(Row(network.ssid, describe(network, connected), marked = network.ssid == connected, key = "network ${network.ssid}") { choose(network, connected) })
         }
     }
 

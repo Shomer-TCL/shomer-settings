@@ -82,18 +82,18 @@ class BluetoothScreen : Screen("Bluetooth") {
         add(Row("Phone name", adapter.name.orEmpty()) { rename(adapter) })
         val paired = adapter.bondedDevices.orEmpty().sortedBy { it.name.orEmpty() }
         add(header("Paired devices"))
-        if (paired.isEmpty()) add(Row("None yet"))
+        if (paired.isEmpty()) add(Row("None yet", key = "none"))
         paired.forEach { device ->
             val connected = isConnected(device)
-            add(Row(device.name ?: device.address, if (connected) "connected" else "paired", marked = connected) { connect(device) })
+            add(Row(device.name ?: device.address, if (connected) "connected" else "paired", marked = connected, key = device.address) { connect(device) })
         }
         add(header("Pair a new device"))
-        add(Row(if (adapter.isDiscovering) "Looking for devices…" else "Look for devices", "devices around must be in pairing mode") {
+        add(Row(if (adapter.isDiscovering) "Looking for devices…" else "Look for devices", "devices around must be in pairing mode", key = "look") {
             found.clear()
             if (!adapter.startDiscovery()) say("Android didn't start looking")
         })
         found.values.filter { it.bondState != BluetoothDevice.BOND_BONDED }.forEach { device ->
-            add(Row(device.name ?: device.address, if (device.bondState == BluetoothDevice.BOND_BONDING) "pairing…" else "OK pairs") {
+            add(Row(device.name ?: device.address, if (device.bondState == BluetoothDevice.BOND_BONDING) "pairing…" else "OK pairs", key = device.address) {
                 if (device.bondState != BluetoothDevice.BOND_NONE) return@Row
                 adapter.cancelDiscovery()
                 if (!device.createBond()) say("Android didn't start pairing")

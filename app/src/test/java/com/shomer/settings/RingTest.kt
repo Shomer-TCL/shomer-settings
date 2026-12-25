@@ -205,4 +205,10 @@ class RingTest {
         page.refresh()
         assertEquals(place, page.selected)
     }
+
+    @Test
+    fun `only the pages whose rows come and go follow a thing`() {
+        val pages = Screens.ALL.filter { name -> page(name).field<List<Row>>("rows").any { it.key != null } }
+        assertTrue("$pages", (pages - setOf(Screens.WIFI, Screens.BLUETOOTH, Screens.CAR_APPS)).isEmpty())
+    }
 }

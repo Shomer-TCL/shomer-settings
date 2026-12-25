@@ -86,6 +86,7 @@ internal object CarApps {
 class CarAppsScreen : Screen("Car apps") {
     private var apps: List<CarApp>? = null
     private var selectedEndpoint: CarAppsEndpoint? = null
+    private var asked = false
 
     override fun subtitle() = CarApps.state(context, selectedEndpoint).ifEmpty { "apps on the car's screen" }
     override fun hint() = "ok show/hide · ‹ back · * menu"
@@ -93,11 +94,14 @@ class CarAppsScreen : Screen("Car apps") {
     override fun onShow() {
         selectedEndpoint = CarApps.endpoint(context)
         apps = CarApps.list(context, selectedEndpoint)
+        asked = true
     }
 
     override fun rows(): List<Row> {
-        val list = apps ?: return listOf(Row(if (CarApps.installed(context)) "The car app didn't answer" else "The car app isn't on this phone"))
-        if (list.isEmpty()) return listOf(Row("No apps to show"))
+        // Before the first answer this row only fills the page: the ring isn't kept on it then.
+        val empty = "none".takeIf { asked }
+        val list = apps ?: return listOf(Row(if (CarApps.installed(context)) "The car app didn't answer" else "The car app isn't on this phone", key = empty))
+        if (list.isEmpty()) return listOf(Row("No apps to show", key = empty))
         val boundEndpoint = selectedEndpoint
         return buildList {
             add(header("Shown on the car: ${list.count { it.chosen }}"))
@@ -107,7 +111,7 @@ class CarAppsScreen : Screen("Car apps") {
                     if (app.nav) append(" · navigation")
                     if (app.onlyCar) append(" · only in the car")
                 }
-                add(Row(app.label, meta, marked = app.chosen) {
+                add(Row(app.label, meta, marked = app.chosen, key = "app ${app.packageName}") {
                     val current = CarApps.list(context, boundEndpoint)
                     val live = current?.firstOrNull { it.packageName == app.packageName }
                     apps = current
