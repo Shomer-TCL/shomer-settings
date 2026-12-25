@@ -20,7 +20,9 @@ object Apps {
         val pm = context.packageManager
         val launchable = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.MATCH_DISABLED_COMPONENTS)
             .map { it.activityInfo.packageName }.toSet()
+        val off = StoreControls.offThePhone(context)
         return pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)
+            .filter { it.packageName !in off }
             .filter { includeSystem || it.packageName in launchable || !isSystem(it) }
             .map { AppItem(it.packageName, pm.getApplicationLabel(it).toString(), isSystem(it), it.enabled) }
             .sortedBy { it.label.lowercase() }
@@ -172,6 +174,16 @@ class AppsScreen : Screen("Apps") {
 class AppScreen(private val packageName: String) : Screen("App") {
     private var armed: String? = null
 
+    /** Kept off the phone by the Store's parental controls: asked each time the page comes up. One that is allowed
+     *  only in the car is not hidden by Android while the car shows it, and another app can ask for this page by
+     *  name, so the answer is waited for before any row is shown. */
+    private var off: Boolean? = null
+    private fun offThePhone() = off ?: (packageName in StoreControls.offThePhone(context)).also { off = it }
+
+    override fun onShow() {
+        off = null
+    }
+
     private fun info(): ApplicationInfo? = runCatching {
         context.packageManager.getApplicationInfo(packageName, PackageManager.MATCH_DISABLED_COMPONENTS)
     }.getOrNull()
@@ -179,6 +191,7 @@ class AppScreen(private val packageName: String) : Screen("App") {
     override fun subtitle() = packageName
 
     override fun rows(): List<Row> {
+        if (offThePhone()) return listOf(Row("Blocked", "by parental controls"))
         val pm = context.packageManager
         val info = info() ?: return listOf(Row("Not installed", packageName))
         val label = pm.getApplicationLabel(info).toString()
@@ -195,7 +208,7 @@ class AppScreen(private val packageName: String) : Screen("App") {
             if (Protect.app(context, packageName)) {
                 // The filter, the management, the store, the launcher and Android's own apps stay as they are:
                 // no stop, uninstall, clearing or permission changes.
-                add(Row("Protected", "part of the phone"))
+                add(Row("Protected", if (Protect.heldNow(context, packageName)) "can't be removed now" else "part of the phone"))
                 return@buildList
             }
             add(Row("Permissions", "what it may use") {

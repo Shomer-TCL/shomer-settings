@@ -83,6 +83,93 @@ class ScreensTest {
         assertEquals(Screens.APPS to null, Screens.forIntent(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)))
     }
 
+    /** The Store's answer about parental controls. */
+    class ParentalStub : android.content.ContentProvider() {
+        override fun onCreate() = true
+        override fun call(method: String, arg: String?, extras: android.os.Bundle?) = android.os.Bundle().apply {
+            putBoolean("on", on)
+            putStringArrayList("blocked", arrayListOf("com.example.blocked"))
+            putStringArrayList("car", arrayListOf("com.example.car"))
+        }
+        override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?) = null
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: android.content.ContentValues?): Uri? = null
+        override fun delete(uri: Uri, s: String?, a: Array<String>?) = 0
+        override fun update(uri: Uri, v: android.content.ContentValues?, s: String?, a: Array<String>?) = 0
+        companion object { var on = true }
+    }
+
+    @Test
+    fun `another app asking for the page of an app parental controls keep off the phone gets nothing to open`() {
+        Robolectric.setupContentProvider(ParentalStub::class.java, "com.shomer.store.parental")
+        // Android does not hide them here, as with an only-in-the-car app while the car shows it.
+        val pm = shadowOf(context.packageManager)
+        val names = listOf("com.example.blocked", "com.example.car", "com.example.allowed")
+        names.forEach { name ->
+            val main = android.content.ComponentName(name, "$name.Main")
+            pm.addActivityIfNotPresent(main)
+            pm.addIntentFilterForActivity(main, android.content.IntentFilter(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                addCategory(Intent.CATEGORY_DEFAULT)
+            })
+        }
+        val field = ScreenActivity::class.java.getDeclaredField("rows").apply { isAccessible = true }
+        fun rows(name: String): List<String> {
+            val page = launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$name")).setClass(context, ScreenActivity::class.java))
+            return (field.get(page) as List<*>).map { (it as Row).title }
+        }
+        ParentalStub.on = true
+        assertEquals(listOf("Blocked"), rows(names[0]))
+        assertEquals(listOf("Blocked"), rows(names[1]))
+        assertTrue(rows(names[2]).toString(), "Open" in rows(names[2]))
+        ParentalStub.on = false
+        names.forEach { assertTrue("$it: ${rows(it)}", "Open" in rows(it)) }
+    }
+
+    @Test
+    fun `data usage has no row for an app parental controls keep off the phone`() {
+        val packages = shadowOf(context.packageManager)
+        packages.setPackagesForUid(10101, "com.example.blocked")
+        packages.setPackagesForUid(10102, "com.example.car")
+        packages.setPackagesForUid(10103, "com.example.allowed")
+        packages.setPackagesForUid(10104, "com.example.blocked", "com.example.shares")
+        val usage = listOf(10101 to 50L, 10102 to 40L, 10103 to 30L, 10104 to 20L, 1000 to 10L, -4 to 5L)
+        Robolectric.setupContentProvider(ParentalStub::class.java, "com.shomer.store.parental")
+        ParentalStub.on = true
+        assertEquals(listOf(10103, 10104, 1000, -4), DataUsage.without(context, usage, StoreControls.offThePhone(context)).map { it.first })
+        ParentalStub.on = false
+        assertEquals(usage, DataUsage.without(context, usage, StoreControls.offThePhone(context)))
+    }
+
+    /** Store 0.1.4: only the one-row query, and "call" is refused. */
+    class OldParentalStub : android.content.ContentProvider() {
+        override fun onCreate() = true
+        override fun call(method: String, arg: String?, extras: android.os.Bundle?): android.os.Bundle? = throw UnsupportedOperationException("read-only")
+        override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?): android.database.Cursor? {
+            if (broken) throw IllegalStateException("not now")
+            return android.database.MatrixCursor(arrayOf("enabled", "blocked_packages", "revision"))
+                .apply { addRow(arrayOf<Any>(enabled, "[\"com.example.blocked\"]", 3L)) }
+        }
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: android.content.ContentValues?): Uri? = null
+        override fun delete(uri: Uri, s: String?, a: Array<String>?) = 0
+        override fun update(uri: Uri, v: android.content.ContentValues?, s: String?, a: Array<String>?) = 0
+        companion object { var enabled = 1; var broken = false }
+    }
+
+    @Test
+    fun `Store 0_1_4 answers too, and an answer that fails keeps the last one`() {
+        Robolectric.setupContentProvider(OldParentalStub::class.java, "com.shomer.store.parental")
+        OldParentalStub.broken = false
+        OldParentalStub.enabled = 1
+        assertEquals(setOf("com.example.blocked"), StoreControls.offThePhone(context))
+        OldParentalStub.broken = true
+        assertEquals(setOf("com.example.blocked"), StoreControls.offThePhone(context))
+        OldParentalStub.broken = false
+        OldParentalStub.enabled = 0
+        assertEquals(emptySet<String>(), StoreControls.offThePhone(context))
+    }
+
     @Test
     fun `OK on a section opens its page, and Back closes a page`() {
         val activity = launch(Intent(context, ScreenActivity::class.java))

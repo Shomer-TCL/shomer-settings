@@ -44,6 +44,11 @@ object Protect {
     fun named(packageName: String): Boolean =
         packageName in CORE || KEEP.any { if (it.endsWith(".")) packageName.startsWith(it) else packageName == it }
 
+    /** An ordinary app the phone's management keeps from being removed for now (parental controls are on). */
+    fun heldNow(context: Context, packageName: String): Boolean = !named(packageName) && runCatching {
+        context.getSystemService(DevicePolicyManager::class.java)?.isUninstallBlocked(null, packageName) == true
+    }.getOrDefault(false)
+
     /** True for an app Settings must leave running and untouched. */
     fun app(context: Context, packageName: String): Boolean {
         if (packageName == context.packageName || named(packageName)) return true
