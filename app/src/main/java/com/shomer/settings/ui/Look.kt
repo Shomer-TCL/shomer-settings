@@ -1,6 +1,7 @@
 package com.shomer.settings.ui
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -9,25 +10,42 @@ import android.util.TypedValue
 import android.widget.TextView
 
 /**
- * The Shomer "modern-1" look, the same as the Shomer launcher's Look.java: a deep blue-black page,
- * dark cards, one blue accent and a blue focus ring. Sizes are given in the 240-wide mock's pixels
+ * The Shomer "modern-1" look, the same as the Shomer launcher's Look.java: a page, cards on it, one
+ * blue accent and a blue focus ring. There are two, following the phone's own light or dark
+ * setting ([use]): a creamy light one and a deep blue-black one. Sizes are given in the 240-wide mock's pixels
  * and scaled to the screen with [px], so the TCL Flip 2's 240x320 screen gets them one to one.
  */
 object Look {
-    const val BG = 0xFF0B0E13.toInt()
-    const val CARD = 0xFF161B22.toInt()
-    const val CARD2 = 0xFF1C222B.toInt()
-    const val LINE = 0xFF232A35.toInt()
-    const val TX = 0xFFF2F4F7.toInt()
-    const val DIM = 0xFF9AA4B2.toInt()
-    const val ACC = 0xFF3D8BFF.toInt()
-    const val FOCUS_FILL = 0xFF1E2A3C.toInt()
-    const val SOFT_BAR = 0xFF10141A.toInt()
-    const val LABEL = 0xFFC9D1DC.toInt()
-    const val HINT = 0xFF6B7688.toInt()
-    const val BADGE = 0xFFE5484D.toInt()
-    const val ON = 0xFF3FB950.toInt()
-    const val SCRIM = 0xB3000000.toInt()
+    /** Whether the colors below are the dark ones now. */
+    var dark = false
+        private set
+
+    val BG get() = pick(0xFFF3ECDD, 0xFF0B0E13)
+    val CARD get() = pick(0xFFFBF6EA, 0xFF161B22)
+    val CARD2 get() = pick(0xFFEDE4D1, 0xFF1C222B)
+    val LINE get() = pick(0xFFDDD3BE, 0xFF232A35)
+    val TX get() = pick(0xFF1C222B, 0xFFF2F4F7)
+    val DIM get() = pick(0xFF565E6B, 0xFF9AA4B2)
+    val ACC get() = pick(0xFF1F5FBF, 0xFF3D8BFF)
+    val FOCUS_FILL get() = pick(0xFFBDD3EE, 0xFF1E2A3C)
+    val SOFT_BAR get() = pick(0xFFE8DFCC, 0xFF10141A)
+    val HINT get() = pick(0xFF656C78, 0xFF6B7688)
+    val ON get() = pick(0xFF1B6E32, 0xFF3FB950)
+    val SCRIM get() = pick(0x99000000, 0xB3000000)
+
+    /** Text on [FOCUS_FILL]: the main line, and the smaller line or label beside it. */
+    val FOCUS_TX get() = pick(0xFF0A2540, 0xFFFFFFFF)
+    val FOCUS_LABEL get() = pick(0xFF0A2540, 0xFFC9D1DC)
+
+    /** Text on [ACC]. */
+    const val ON_ACC = 0xFFFFFFFF.toInt()
+
+    private fun pick(light: Long, night: Long): Int = (if (dark) night else light).toInt()
+
+    /** Takes the look the phone is set to. */
+    fun use(configuration: Configuration) {
+        dark = configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    }
 
     /** A size in the 240-wide mock, in this screen's pixels. */
     fun px(context: Context, mock: Float): Int {

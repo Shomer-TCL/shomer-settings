@@ -2,7 +2,8 @@ package com.shomer.settings
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
+import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.text.InputType
 import android.text.TextUtils
@@ -10,6 +11,7 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsetsController
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -45,6 +47,9 @@ open class ScreenActivity : Activity(), ScreenHost {
     private var message: String? = null
     private val results = mutableMapOf<Int, (Int, Intent?) -> Unit>()
 
+    private lateinit var root: FrameLayout
+    /** Whether this page is drawn dark now; null before it is drawn. */
+    private var drawnDark: Boolean? = null
     private lateinit var title: TextView
     private lateinit var subtitle: TextView
     private lateinit var rowListView: RowListView
@@ -89,33 +94,25 @@ open class ScreenActivity : Activity(), ScreenHost {
             (savedInstanceState?.getString(EXTRA_SEARCH_QUERY) ?: intent.getStringExtra(EXTRA_SEARCH_QUERY))?.let(search::restoreQuery)
         }
 
-        window.statusBarColor = Look.BG
-        window.navigationBarColor = Look.BG
+        Look.use(resources.configuration)
         val side = Look.px(this, 10)
         title = TextView(this).apply {
-            Look.text(this, 15f, Look.TX, 600)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setPadding(side, Look.px(this@ScreenActivity, 8), side, 0)
         }
         subtitle = TextView(this).apply {
-            Look.text(this, 10.5f, Look.DIM)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setPadding(side, Look.px(this@ScreenActivity, 2), side, Look.px(this@ScreenActivity, 5))
         }
         rowListView = RowListView(this).apply { setBinder(binder) }
         messageView = TextView(this).apply {
-            Look.text(this, 11f, Look.TX, 500)
-            background = Look.round(Look.CARD2, 7f, this@ScreenActivity, Look.LINE, 1f)
             setPadding(side, Look.px(this@ScreenActivity, 5), side, Look.px(this@ScreenActivity, 5))
             maxLines = 3
             visibility = View.GONE
         }
         input = EditText(this).apply {
-            Look.text(this, 14f, Look.TX)
-            setHintTextColor(Look.HINT)
-            background = Look.card(this@ScreenActivity, true, 7f)
             setPadding(side, Look.px(this@ScreenActivity, 7), side, Look.px(this@ScreenActivity, 7))
             imeOptions = EditorInfo.IME_ACTION_DONE
             isSingleLine = true
@@ -132,26 +129,25 @@ open class ScreenActivity : Activity(), ScreenHost {
         softBar = SoftBar(this)
         menuSheet = Sheet(this)
         val margin = Look.px(this, 6)
-        setContentView(
-            FrameLayout(this).apply {
-                setBackgroundColor(Look.BG)
-                importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-                addView(
-                    LinearLayout(this@ScreenActivity).apply {
-                        orientation = LinearLayout.VERTICAL
-                        addView(title)
-                        addView(subtitle)
-                        addView(codeView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Look.px(this@ScreenActivity, 150)))
-                        addView(rowListView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-                        addView(messageView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(margin, margin / 2, margin, margin / 2) })
-                        addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(margin, margin / 2, margin, margin / 2) })
-                        addView(softBar, softBar.layoutParams())
-                    },
-                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
-                )
-                addView(menuSheet, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            },
-        )
+        root = FrameLayout(this).apply {
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+            addView(
+                LinearLayout(this@ScreenActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(title)
+                    addView(subtitle)
+                    addView(codeView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Look.px(this@ScreenActivity, 150)))
+                    addView(rowListView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+                    addView(messageView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(margin, margin / 2, margin, margin / 2) })
+                    addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(margin, margin / 2, margin, margin / 2) })
+                    addView(softBar, softBar.layoutParams())
+                },
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+            )
+            addView(menuSheet, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        setContentView(root)
+        recolor()
         // TCL's MenuBar: always hidden (feature 15 was asked for before onCreate by SettingsApp)
         TclMenuBar.afterContent(this)
         var start = intent.getIntExtra(EXTRA_ROW, -1).takeIf { it >= 0 } ?: runCatching { screen.initialRow() }.getOrDefault(0)
@@ -163,6 +159,39 @@ open class ScreenActivity : Activity(), ScreenHost {
         rowListView.notifyDataChanged()
         rowListView.setSelectedIndex(start.coerceIn(0, rows.lastIndex.coerceAtLeast(0)))
         render()
+    }
+
+    /** Puts the look in use now on everything this page has made already. Nothing is made anew, so
+     *  what is typed, an open sheet and the place in the list stay. The rows and the sheet's
+     *  own rows are drawn again by [refresh] and [Sheet.recolor]. */
+    private fun recolor() {
+        drawnDark = Look.dark
+        window.setBackgroundDrawable(ColorDrawable(Look.BG))
+        window.statusBarColor = Look.BG
+        window.navigationBarColor = Look.BG
+        // Dark icons in the status bar over the light page.
+        val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(if (Look.dark) 0 else light, light)
+        root.setBackgroundColor(Look.BG)
+        Look.text(title, 15f, Look.TX, 600)
+        Look.text(subtitle, 10.5f, Look.DIM)
+        Look.text(messageView, 11f, Look.TX, 500)
+        messageView.background = Look.round(Look.CARD2, 7f, this, Look.LINE, 1f)
+        Look.text(input, 14f, Look.FOCUS_TX)
+        input.setHintTextColor(Look.FOCUS_LABEL)
+        input.background = Look.card(this, true, 7f)
+        softBar.recolor()
+        menuSheet.recolor()
+    }
+
+    /** The phone went from light to dark or back while this page is open (its own Theme row, or
+     *  anything else): the same page in the other colors. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        Look.use(newConfig)
+        if (drawnDark == null) return
+        if (drawnDark != Look.dark) recolor()
+        refresh()
     }
 
     /** The page an intent opens: [EXTRA_SCREEN] (only through this app's own [PageActivity]), or an
@@ -203,6 +232,8 @@ open class ScreenActivity : Activity(), ScreenHost {
             restartOnReturn = false
             return restart()
         }
+        Look.use(resources.configuration)
+        if (drawnDark != Look.dark) recolor()
         safely("show") { screen.onShow() }
         refresh()
     }

@@ -3,6 +3,7 @@ package com.shomer.settings
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.media.AudioManager
 import android.media.RingtoneManager
 import android.net.Uri
@@ -132,7 +133,9 @@ class DisplayScreen : Screen("Display") {
         val auto = context.systemInt(Settings.System.SCREEN_BRIGHTNESS_MODE, 0) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
         val timeout = context.systemInt(Settings.System.SCREEN_OFF_TIMEOUT, 30_000)
         val uiMode = context.getSystemService(UiModeManager::class.java)
-        val dark = uiMode?.nightMode == UiModeManager.MODE_NIGHT_YES
+        // Android's Battery saver shows everything dark, whatever is chosen.
+        val saver = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+        val dark = PhoneTheme.dark(uiMode?.nightMode, saver, context.resources.configuration.uiMode)
         val scale = Settings.System.getFloat(resolver, Settings.System.FONT_SCALE, 1.0f)
         val stayOn = context.globalInt(Settings.Global.STAY_ON_WHILE_PLUGGED_IN, 0) != 0
         return listOf(
@@ -157,10 +160,13 @@ class DisplayScreen : Screen("Display") {
                     say("Android didn't change it")
                 }
             }),
-            Row("Dark theme", onOff(dark), adjust = {
+            Row("Theme", if (dark && saver && uiMode?.nightMode == UiModeManager.MODE_NIGHT_NO) "Dark, for Battery saver" else if (dark) "Dark" else "Light", adjust = {
                 // UiModeManager.setNightMode needs MODIFY_DAY_NIGHT_MODE, which Settings holds.
-                if (uiMode == null || runCatching {
-                        uiMode.nightMode = if (uiMode.nightMode == UiModeManager.MODE_NIGHT_YES) UiModeManager.MODE_NIGHT_NO else UiModeManager.MODE_NIGHT_YES
+                // From a schedule (Android's automatic or custom night) it goes to the plain choice that isn't in use now.
+                if (saver && uiMode?.nightMode == UiModeManager.MODE_NIGHT_NO) {
+                    say("Battery saver keeps the theme dark")
+                } else if (uiMode == null || runCatching {
+                        uiMode.nightMode = if (dark) UiModeManager.MODE_NIGHT_NO else UiModeManager.MODE_NIGHT_YES
                     }.isFailure
                 ) say("Android didn't change the theme")
             }),
@@ -182,7 +188,41 @@ class DisplayScreen : Screen("Display") {
     }
 }
 
+/** Light or dark, as it is really in use on the phone. */
+object PhoneTheme {
+    /** [nightMode] is what is chosen: light or dark, or (never by this app) a schedule, for which [uiMode], the screen's own, tells. */
+    fun dark(nightMode: Int?, batterySaver: Boolean, uiMode: Int): Boolean = when {
+        batterySaver || nightMode == UiModeManager.MODE_NIGHT_YES -> true
+        nightMode == UiModeManager.MODE_NIGHT_NO -> false
+        else -> uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    }
+}
+
 // ── Battery ─────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The number in the status bar's battery icon. This phone's status bar (TCL's TclBatteryMeterView)
+ * looks at its own global setting, [STYLE]: 1 draws the number inside the icon, anything else draws none, and
+ * a change shows at once. Android's [ANDROID] key, the only one the switch wrote up to 0.1.6, does
+ * nothing there. Both are written, so whoever reads either sees the same.
+ */
+object BatteryPercent {
+    private const val STYLE = "status_bar_battery_percent_styles"
+    private const val ANDROID = "status_bar_show_battery_percent"
+
+    fun on(context: Context): Boolean = context.globalInt(STYLE, 0) == 1 || context.systemInt(ANDROID, 0) == 1
+
+    fun set(context: Context, on: Boolean): Boolean = runCatching {
+        val value = if (on) 1 else 0
+        Settings.Global.putInt(context.contentResolver, STYLE, value) and
+            Settings.System.putInt(context.contentResolver, ANDROID, value)
+    }.getOrDefault(false)
+
+    /** Turned on with an older version, which the status bar never saw: on for the status bar too. */
+    fun repair(context: Context) {
+        if (context.systemInt(ANDROID, 0) == 1 && context.globalInt(STYLE, 0) != 1) set(context, true)
+    }
+}
 
 class BatteryScreen : Screen("Battery") {
     override fun rows(): List<Row> {
@@ -191,7 +231,7 @@ class BatteryScreen : Screen("Battery") {
         val charging = battery?.isCharging == true
         val power = context.getSystemService(PowerManager::class.java)
         val saver = power?.isPowerSaveMode == true
-        val percent = context.systemInt("status_bar_show_battery_percent", 0) == 1
+        val percent = BatteryPercent.on(context)
         return listOf(
             Row("Charge", if (level >= 0) "${bar(level, 100, 10).substringBefore("  ")}  $level %" + if (charging) " · charging" else "" else "unknown"),
             Row("Battery saver", onOff(saver), adjust = {
@@ -200,7 +240,7 @@ class BatteryScreen : Screen("Battery") {
                 }
             }),
             Row("Percentage in the status bar", onOff(percent), adjust = {
-                Settings.System.putInt(context.contentResolver, "status_bar_show_battery_percent", if (percent) 0 else 1)
+                if (!BatteryPercent.set(context, !percent)) say("Android didn't change it")
             }),
         )
     }

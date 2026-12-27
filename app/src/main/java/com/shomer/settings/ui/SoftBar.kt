@@ -19,22 +19,27 @@ class SoftBar(context: Context) : FrameLayout(context) {
     private val right = TextView(context)
 
     init {
-        val line = GradientDrawable().apply { setColor(Look.LINE) }
-        val fill = GradientDrawable().apply { setColor(Look.SOFT_BAR) }
-        background = LayerDrawable(arrayOf(line, fill)).apply { setLayerInset(1, 0, Look.px(context, 1), 0, 0) }
         val side = Look.px(context, 8)
         setPadding(side, Look.px(context, 1), side, 0)
 
-        Look.text(left, 12.5f, Look.TX, 500)
-        Look.text(right, 12.5f, Look.TX, 500)
-        Look.text(centre, 12f, 0xFFFFFFFF.toInt(), 600)
-        centre.background = Look.round(Look.ACC, 10f, context)
-        centre.setPadding(Look.px(context, 12), Look.px(context, 3), Look.px(context, 12), Look.px(context, 3))
+        recolor()
         listOf(left, centre, right).forEach { it.maxLines = 1 }
 
         addView(left, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.START or Gravity.CENTER_VERTICAL))
         addView(centre, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         addView(right, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL))
+    }
+
+    /** Draws itself in the look in use now. */
+    fun recolor() {
+        val line = GradientDrawable().apply { setColor(Look.LINE) }
+        val fill = GradientDrawable().apply { setColor(Look.SOFT_BAR) }
+        background = LayerDrawable(arrayOf(line, fill)).apply { setLayerInset(1, 0, Look.px(context, 1), 0, 0) }
+        Look.text(left, 12.5f, Look.TX, 500)
+        Look.text(right, 12.5f, Look.TX, 500)
+        Look.text(centre, 12f, Look.ON_ACC, 600)
+        centre.background = Look.round(Look.ACC, 10f, context)
+        centre.setPadding(Look.px(context, 12), Look.px(context, 3), Look.px(context, 12), Look.px(context, 3))
     }
 
     /** [keys]: left, OK, right; an empty label hides that key's place. */

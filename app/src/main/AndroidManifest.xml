@@ -78,7 +78,7 @@
         android:allowBackup="false"
         android:defaultToDeviceProtectedStorage="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:theme="@style/Theme.Nine">
+        android:theme="@style/Theme.Settings">
 
         <!-- Every page. The launcher entry, and every android.settings.* page these Settings have
              (Screens.ACTIONS), at a priority above the stock app's (1), so they open here. Each opening gets a task of its own
@@ -90,7 +90,7 @@
             android:exported="true"
             android:documentLaunchMode="always"
             android:windowSoftInputMode="stateAlwaysHidden"
-            android:configChanges="keyboardHidden|orientation|screenSize">
+            android:configChanges="keyboardHidden|orientation|screenSize|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -158,7 +158,16 @@
             android:name=".PageActivity"
             android:exported="false"
             android:windowSoftInputMode="stateAlwaysHidden"
-            android:configChanges="keyboardHidden|orientation|screenSize" />
+            android:configChanges="keyboardHidden|orientation|screenSize|uiMode" />
+
+        <!-- Runs once after an update (UpdatedReceiver). -->
+        <receiver
+            android:name=".UpdatedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 </manifest>

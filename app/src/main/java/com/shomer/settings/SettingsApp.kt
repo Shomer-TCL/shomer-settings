@@ -1,7 +1,9 @@
 package com.shomer.settings
 
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
 import android.os.Process
@@ -53,7 +55,13 @@ class SettingsApp : Application() {
         )
         OwnPermissions.grant(this)
         Dnd.repair(this)
+        BatteryPercent.repair(this)
     }
+}
+
+/** Settings was updated: starting for this runs [SettingsApp.onCreate], so what it puts right doesn't wait until Settings is opened. */
+class UpdatedReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = Unit
 }
 
 /**

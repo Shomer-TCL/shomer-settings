@@ -1,0 +1,70 @@
+name: Theme pictures
+
+# By hand only. Pictures of the main pages in the light and the dark look on a 240x320 Android 11 emulator.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pictures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - name: Put Android SDK command-line tools on PATH
+        # ubuntu-24.04 runner images no longer put sdkmanager/avdmanager on PATH.
+        run: |
+          for d in "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator"; do
+            printf '%s\n' "$d" >> "$GITHUB_PATH"
+          done
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install pinned Android build tools
+        run: sdkmanager "platforms;android-34" "build-tools;35.0.0"
+      - name: Build a debug APK
+        run: bash .github/scripts/gradle-retry.sh --no-daemon :app:assembleDebug
+      - name: Sign a copy with the key this emulator's own system is signed with
+        # On the phone Settings has the same signature as Android. Android's public test key, for this emulator only.
+        run: |
+          keys=https://android.googlesource.com/platform/build/+/refs/tags/android-11.0.0_r40/target/product/security
+          for f in platform.pk8 platform.x509.pem; do
+            curl -fsS --retry 6 --retry-all-errors "$keys/$f?format=TEXT" | base64 -d > "$RUNNER_TEMP/$f"
+          done
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --key "$RUNNER_TEMP/platform.pk8" --cert "$RUNNER_TEMP/platform.x509.pem" \
+            --out platform-signed.apk app/build/outputs/apk/debug/*.apk
+      - name: Enable Android emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Free runner disk for the emulator
+        # The emulator needs about 7.4 GB for its default data partition; runners now
+        # have 4-7 GB free. Drop preinstalled toolchains this job never uses.
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL"; df -h /
+      - name: Take the pictures on Android 11
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -writable-system
+          script: |
+            adb install -r -g platform-signed.apk
+            adb shell wm size 240x320
+            adb shell wm density 120
+            sleep 3
+            python3 .github/theme/theme_pics.py com.shomer.settings .github/theme/plan.json shots
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: theme-pictures
+          path: shots

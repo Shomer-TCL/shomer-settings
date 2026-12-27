@@ -1,0 +1,15 @@
+<resources>
+    <!-- The first frame before a page draws itself (ui/Look.kt has the page's own colors). There is a light
+         and a dark one, in values and values-night: Android takes one of them whole, so both name every item. -->
+    <style name="Theme.Settings" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:statusBarColor">@color/page</item>
+        <!-- TCL's MenuBar takes this as its background: see-through if one ever survives -->
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+</resources>

@@ -15,7 +15,7 @@ class SheetItem(val label: String, val enabled: Boolean = true, val action: () -
 
 /**
  * The options sheet (the left soft key's menu, and every "which one?" question), drawn the
- * modern-1 way: a dark card rising from the bottom, the question on top, numbered rows with the
+ * modern-1 way: a card rising from the bottom, the question on top, numbered rows with the
  * blue focus ring on the chosen one. Up/Down move, OK or the row's number picks, Back or the right
  * soft key closes it with nothing done. While it shows it takes every key.
  */
@@ -48,13 +48,10 @@ class Sheet(context: Context) : FrameLayout(context) {
         private set
 
     init {
-        setBackgroundColor(Look.SCRIM)
         visibility = View.GONE
         val pad = Look.px(context, 8)
         panel.orientation = LinearLayout.VERTICAL
-        panel.background = Look.round(Look.CARD, 10f, context)
         panel.setPadding(pad, pad, pad, pad)
-        Look.text(question, 12f, Look.DIM, 500)
         question.setPadding(Look.px(context, 4), 0, Look.px(context, 4), Look.px(context, 6))
         panel.addView(question)
         panel.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -62,6 +59,15 @@ class Sheet(context: Context) : FrameLayout(context) {
         lp.setMargins(Look.px(context, 6), Look.px(context, 30), Look.px(context, 6), Look.px(context, 6))
         addView(panel, lp)
         isClickable = true
+        recolor()
+    }
+
+    /** Draws itself again in the look in use now; what is asked and the chosen row stay. */
+    fun recolor() {
+        setBackgroundColor(Look.SCRIM)
+        panel.background = Look.round(Look.CARD, 10f, context)
+        Look.text(question, 12f, Look.DIM, 500)
+        if (isShowing) render()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -97,7 +103,7 @@ class Sheet(context: Context) : FrameLayout(context) {
         items.forEachIndexed { i, item ->
             val row = TextView(context).apply {
                 text = "${label(i)}  ${item.label}"
-                Look.text(this, 13.5f, if (item.enabled) Look.TX else Look.HINT, if (i == chosen) 500 else 400)
+                Look.text(this, 13.5f, if (!item.enabled) Look.HINT else if (i == chosen) Look.FOCUS_TX else Look.TX, if (i == chosen) 500 else 400)
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
                 background = if (i == chosen && item.enabled) Look.card(context, true, 7f) else Look.round(Look.CARD2, 7f, context)

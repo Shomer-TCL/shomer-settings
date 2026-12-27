@@ -20,7 +20,7 @@ fun rowHeightDp(context: Context, header: Boolean, hasMeta: Boolean): Int {
 }
 
 /**
- * A row the modern-1 way: a dark card holding a title over a dim line of details, the chosen row
+ * A row the modern-1 way: a card holding a title over a dim line of details, the chosen row
  * lit with the blue focus ring. A marked row (the choice in use) carries a blue tick at its end; a
  * row whose details are just "on" or "off" shows them as a small switch label in green or gray. A
  * header is a small label over the cards it names.
@@ -53,7 +53,7 @@ class TwoLineRowView(context: Context) : FrameLayout(context) {
     }
 
     fun bind(row: Row, selected: Boolean) {
-        val key = listOf(row.title, row.meta, selected, row.marked, row.header)
+        val key = listOf(row.title, row.meta, selected, row.marked, row.header, Look.dark)
         if (key == bound) return
         bound = key
         if (row.header) {
@@ -72,18 +72,18 @@ class TwoLineRowView(context: Context) : FrameLayout(context) {
         card.background = Look.card(context, selected, 8f)
         title.letterSpacing = 0f
         title.text = row.title
-        Look.text(title, 13.5f, Look.TX, if (selected) 500 else 400)
+        Look.text(title, 13.5f, if (selected) Look.FOCUS_TX else Look.TX, if (selected) 500 else 400)
         val toggle = row.meta == "on" || row.meta == "off"
         when {
             toggle -> {
                 end.text = if (row.meta == "on") "ON" else "OFF"
-                Look.text(end, 9.5f, if (row.meta == "on") Look.ON else Look.HINT, 600)
+                Look.text(end, 9.5f, toggleColor(row.meta == "on", selected), 600)
                 end.visibility = VISIBLE
                 meta.visibility = GONE
             }
             row.marked -> {
                 end.text = "✓"
-                Look.text(end, 13f, Look.ACC, 600)
+                Look.text(end, 13f, if (selected && !Look.dark) Look.FOCUS_TX else Look.ACC, 600)
                 end.visibility = VISIBLE
                 meta.text = row.meta
                 meta.visibility = if (row.meta.isEmpty()) GONE else VISIBLE
@@ -94,6 +94,13 @@ class TwoLineRowView(context: Context) : FrameLayout(context) {
                 meta.visibility = if (row.meta.isEmpty()) GONE else VISIBLE
             }
         }
-        Look.text(meta, 10.5f, if (selected) Look.LABEL else Look.DIM)
+        Look.text(meta, 10.5f, if (selected) Look.FOCUS_LABEL else Look.DIM)
+    }
+
+    /** ON is green and OFF gray; the light focus fill is too close to that green, so there both take the focus text color. */
+    private fun toggleColor(on: Boolean, selected: Boolean) = when {
+        on && !(selected && !Look.dark) -> Look.ON
+        selected -> Look.FOCUS_LABEL
+        else -> Look.HINT
     }
 }
