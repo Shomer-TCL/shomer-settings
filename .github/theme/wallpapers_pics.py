@@ -67,12 +67,9 @@ def gallery_wallpaper(photo):
             break
         keys("DPAD_DOWN")
     pic(f"gallery-menu-{photo}")
-    dump = ET.fromstring(adb("exec-out", "cat", "/sdcard/w.xml"))
-    b = next((n.get("bounds") for n in dump.iter("node") if "Set as wallpaper" in (n.get("text") or "")), None)
-    if not b:
+    if not has("Set as wallpaper"):
         return check("Gallery's menu has Set as wallpaper", False, texts())
-    x1, y1, x2, y2 = map(int, b.replace("][", ",").strip("[]").split(","))
-    sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}"); time.sleep(4)
+    keys("DPAD_CENTER"); time.sleep(3)
 
 
 adb("root"); time.sleep(3); adb("wait-for-device")

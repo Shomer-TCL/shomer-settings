@@ -204,7 +204,7 @@ object Wallpapers {
 
         fun tile(place: Rect) {
             canvas.drawRect(place, Paint().apply { color = Look.CARD2 })
-            canvas.drawText("A photo", place.exactCenterX(), place.exactCenterY(), words)
+            canvas.drawText("No preview", place.exactCenterX(), place.exactCenterY(), words)
         }
         if (lockPicture == null) tile(lock) else canvas.drawBitmap(crop(lockPicture, lock.width(), lock.height()), null, lock, smooth)
         if (outerPicture == null) tile(outer) else {
@@ -266,7 +266,8 @@ class WallpapersScreen(private val photo: String?) : Screen("Wallpapers") {
 
     private fun name(place: Wallpapers.Place) = when (Wallpapers.kind(context, place)) {
         Wallpapers.Kind.SHOMER -> "Shomer picture"
-        Wallpapers.Kind.MINE, Wallpapers.Kind.OTHER -> "A photo"
+        Wallpapers.Kind.MINE -> "A photo"
+        Wallpapers.Kind.OTHER -> if (Wallpapers.supported(context)) "A photo" else "Set earlier"
         Wallpapers.Kind.SAME -> "The same as the outer screen"
     }
 
