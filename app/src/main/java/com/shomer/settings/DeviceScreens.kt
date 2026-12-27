@@ -125,18 +125,18 @@ class SoundListScreen(private val type: Int) : Screen(
     private val sounds by lazy { Sounds.list(context, type) }
     private var playing: Ringtone? = null
 
+    /** The one in use when the page opened, if it isn't among the phone's own (another app set it): it keeps its row. */
+    private val other by lazy { Sounds.current(context, type)?.takeIf { now -> sounds.none { Sounds.same(it.uri, now) } } }
+
     override fun subtitle() = Sounds.name(context, Sounds.current(context, type))
     override fun hint() = "ok choose, play · ←→ next letter · ‹ back"
 
     override fun rows(): List<Row> = buildList {
         val current = Sounds.current(context, type)
-        add(Row("None", "no sound", marked = current == null, key = "none") { pick(null) })
-        // One that isn't among the phone's own, set by another app: shown, so the tick is never missing.
-        if (current != null && sounds.none { Sounds.same(it.uri, current) }) {
-            add(Row(Sounds.name(context, current), "in use now", marked = true, key = "now") { pick(current) })
-        }
+        add(Row("None", "no sound", marked = current == null) { pick(null) })
+        other?.let { add(Row(Sounds.name(context, it), "set by another app", marked = Sounds.same(it, current)) { pick(it) }) }
         sounds.forEach { sound ->
-            add(Row(sound.title, marked = Sounds.same(sound.uri, current), key = sound.uri.toString()) { pick(sound.uri) })
+            add(Row(sound.title, marked = Sounds.same(sound.uri, current)) { pick(sound.uri) })
         }
     }
 
