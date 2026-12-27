@@ -16,13 +16,14 @@ import java.io.File
 data class AppItem(val packageName: String, val label: String, val system: Boolean, val enabled: Boolean)
 
 object Apps {
+    /** Without Android's own Settings: it is listed nowhere here, so it isn't a way around these Settings. */
     fun list(context: Context, includeSystem: Boolean): List<AppItem> {
         val pm = context.packageManager
         val launchable = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.MATCH_DISABLED_COMPONENTS)
             .map { it.activityInfo.packageName }.toSet()
         val off = StoreControls.offThePhone(context)
         return pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)
-            .filter { it.packageName !in off }
+            .filter { it.packageName !in off && it.packageName != StockSettings.PACKAGE }
             .filter { includeSystem || it.packageName in launchable || !isSystem(it) }
             .map { AppItem(it.packageName, pm.getApplicationLabel(it).toString(), isSystem(it), it.enabled) }
             .sortedBy { it.label.lowercase() }
@@ -30,9 +31,10 @@ object Apps {
 
     private fun isSystem(info: ApplicationInfo) = info.flags and ApplicationInfo.FLAG_SYSTEM != 0
 
-    fun notificationsOn(context: Context, packageName: String, uid: Int): Boolean {
-        val service = notificationService() ?: return true
-        return Hidden.call(service, "areNotificationsEnabledForPackage", String::class.java to packageName, Hidden.INT to uid) as? Boolean ?: true
+    /** Null when Android doesn't say. */
+    fun notificationsOn(packageName: String, uid: Int): Boolean? {
+        val service = notificationService() ?: return null
+        return Hidden.call(service, "areNotificationsEnabledForPackage", String::class.java to packageName, Hidden.INT to uid) as? Boolean
     }
 
     fun setNotifications(packageName: String, uid: Int, on: Boolean): Boolean {
@@ -197,13 +199,15 @@ class AppScreen(private val packageName: String) : Screen("App") {
         val label = pm.getApplicationLabel(info).toString()
         val version = runCatching { pm.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
         val system = info.flags and ApplicationInfo.FLAG_SYSTEM != 0
-        val notifications = Apps.notificationsOn(context, packageName, info.uid)
-        val launch = pm.getLaunchIntentForPackage(packageName)
+        val notifications = Apps.notificationsOn(packageName, info.uid)
+        // Another app can ask for this page by name: Android's own Settings doesn't open from here either.
+        val launch = if (packageName == StockSettings.PACKAGE) null else pm.getLaunchIntentForPackage(packageName)
         return buildList {
             add(Row(label, listOfNotNull(version.ifEmpty { null }, if (system) "system app" else null, Formatter.formatShortFileSize(context, Apps.size(info))).joinToString(" · ")))
             if (launch != null) add(Row("Open") { start(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) })
-            add(Row("Notifications", onOff(notifications), adjust = {
-                if (!Apps.setNotifications(packageName, info.uid, !notifications)) say("Android didn't change it")
+            add(Row("Notifications", notifications?.let(::onOff) ?: "not known", adjust = {
+                if (notifications == null) say("Android doesn't say if they are on")
+                else if (!Apps.setNotifications(packageName, info.uid, !notifications)) say("Android didn't change it")
             }))
             if (Protect.app(context, packageName)) {
                 // The filter, the management, the store, the launcher and Android's own apps stay as they are:

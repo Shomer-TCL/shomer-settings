@@ -127,6 +127,29 @@ class ScreensTest {
     }
 
     @Test
+    fun `Android's own Settings is in no list of apps and its page has no Open`() {
+        val pm = shadowOf(context.packageManager)
+        val names = listOf(StockSettings.PACKAGE, "com.example.plain")
+        names.forEach { name ->
+            val main = android.content.ComponentName(name, "$name.Main")
+            pm.addActivityIfNotPresent(main)
+            pm.addIntentFilterForActivity(main, android.content.IntentFilter(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                addCategory(Intent.CATEGORY_DEFAULT)
+            })
+        }
+        for (system in listOf(false, true)) {
+            assertEquals(listOf(names[1]), Apps.list(context, system).map { it.packageName }.filter { it in names })
+        }
+        assertEquals(listOf(names[1]), FavoritesButton.apps(context).map { it.packageName }.filter { it in names })
+        val field = ScreenActivity::class.java.getDeclaredField("rows").apply { isAccessible = true }
+        fun rows(name: String) = (field.get(launch(ScreenActivity.intentFor(context, Screens.APP, name))) as List<*>).map { (it as Row).title }
+        assertFalse(rows(names[0]).toString(), "Open" in rows(names[0]))
+        assertTrue(rows(names[0]).toString(), "Notifications" in rows(names[0]))
+        assertTrue(rows(names[1]).toString(), "Open" in rows(names[1]))
+    }
+
+    @Test
     fun `the car's page says when Car itself is blocked`() {
         Robolectric.setupContentProvider(ParentalStub::class.java, "com.shomer.store.parental")
         val field = ScreenActivity::class.java.getDeclaredField("rows").apply { isAccessible = true }
