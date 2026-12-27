@@ -58,7 +58,7 @@ def files():
     return tuple(sh(f"md5sum {W}{f} 2>/dev/null").split(" ")[0] for f in ("wallpaper_orig", "wallpaper_lock_orig"))
 
 
-def gallery_wallpaper(photo):
+def gallery_wallpaper(photo, wait=3):
     """Gallery's own menu on the [photo]th picture, down to "Set as wallpaper…"."""
     sh(f"am force-stop {GAL}; am start -W -n {GAL}/.BrowseActivity --activity-clear-task"); time.sleep(4)
     keys(*["DPAD_RIGHT"] * photo, "DPAD_CENTER"); time.sleep(2); keys("MENU")
@@ -69,7 +69,7 @@ def gallery_wallpaper(photo):
     pic(f"gallery-menu-{photo}")
     if not has("Set as wallpaper"):
         return check("Gallery's menu has Set as wallpaper", False, texts())
-    keys("DPAD_CENTER"); time.sleep(3)
+    keys("DPAD_CENTER"); time.sleep(wait)
 
 
 adb("root"); time.sleep(3); adb("wait-for-device")
@@ -131,6 +131,7 @@ keys("2", "DPAD_CENTER"); keys("1"); time.sleep(4); pic("11-picker")
 check("the picker is Shomer Gallery", GAL in sh("dumpsys window | grep mCurrentFocus"), sh("dumpsys window | grep mCurrentFocus"))
 sh(f"am kill {PKG}"); print("Settings while the picker is open:", sh(f"pidof {PKG}") or "gone")
 keys("DPAD_RIGHT", "DPAD_CENTER"); time.sleep(5); pic("12-picked"); four = files()
+check("the photo from before is not asked about again", not has("Use this photo for"), texts())
 if four == three:
     print("after one OK:", texts()); keys("DPAD_CENTER"); time.sleep(4); pic("12-picked-2"); four = files()
 check("the picked photo is on the outer screen only", four[0] != three[0] and four[1] == three[1], (three, four, texts()))
@@ -143,8 +144,8 @@ keys("1", "DPAD_CENTER"); keys("2"); time.sleep(3); pic("15-both-shomer"); six =
 check("both are gone", six == ("", ""), (six, texts()))
 
 # A Settings too old to answer (here: none at all).
-adb("uninstall", PKG); gallery_wallpaper(1); pic("16-old-settings")
-check("Gallery says so plainly", has("Update the phone's Settings"), texts())
+adb("uninstall", PKG); gallery_wallpaper(1, 0); seen = texts(); pic("16-old-settings")
+check("Gallery says so plainly", any("Update the phone's Settings" in t for t in seen), seen)
 
 crash = sh("logcat -d -b crash")
 check("no crash", PKG not in crash and GAL not in crash, crash[-3000:])

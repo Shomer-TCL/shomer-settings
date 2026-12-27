@@ -247,7 +247,8 @@ object Wallpapers {
  *  screen's brightness. [photo] is one another app handed over, to be used for either. */
 class WallpapersScreen(private val photo: String?) : Screen("Wallpapers") {
     private val main = Handler(Looper.getMainLooper())
-    private var asked = false
+    /** The photo handed over is asked about once, not again when Android brings the page back. */
+    var asked = false
     private var watching: ContentObserver? = null
 
     override fun hint() = "←→ change · ok open · ‹ back"

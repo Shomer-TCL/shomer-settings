@@ -93,6 +93,7 @@ open class ScreenActivity : Activity(), ScreenHost {
         (screen as? SearchScreen)?.let { search ->
             (savedInstanceState?.getString(EXTRA_SEARCH_QUERY) ?: intent.getStringExtra(EXTRA_SEARCH_QUERY))?.let(search::restoreQuery)
         }
+        (screen as? WallpapersScreen)?.asked = savedInstanceState?.getBoolean(EXTRA_ASKED) == true
 
         Look.use(resources.configuration)
         val side = Look.px(this, 10)
@@ -230,6 +231,7 @@ open class ScreenActivity : Activity(), ScreenHost {
         super.onSaveInstanceState(outState)
         outState.putInt(EXTRA_VISIT, visit)
         (screen as? SearchScreen)?.let { outState.putString(EXTRA_SEARCH_QUERY, it.query) }
+        (screen as? WallpapersScreen)?.let { outState.putBoolean(EXTRA_ASKED, it.asked) }
     }
 
     override fun onResume() {
@@ -417,7 +419,7 @@ open class ScreenActivity : Activity(), ScreenHost {
      *  before this one finishes, so it stays in this task and takes over the caller's wait for a
      *  result. */
     private fun restart() {
-        val again = intentFor(this, page.first, page.second)
+        val again = intentFor(this, page.first, page.second.takeUnless { (screen as? WallpapersScreen)?.asked == true })
             .putExtra(EXTRA_VISIT, visit)
             .putExtra(EXTRA_ROW, rowListView.selectedIndex)
             .putExtra(EXTRA_KEY, rows.getOrNull(rowListView.selectedIndex)?.key)
@@ -611,6 +613,7 @@ open class ScreenActivity : Activity(), ScreenHost {
         private const val EXTRA_MESSAGE = "com.shomer.settings.MESSAGE"
         internal const val EXTRA_VISIT = "com.shomer.settings.VISIT"
         private const val EXTRA_SEARCH_QUERY = "com.shomer.settings.SEARCH_QUERY"
+        private const val EXTRA_ASKED = "com.shomer.settings.ASKED"
         private const val REQUEST_BASE = 900
 
         fun intentFor(context: Context, name: String, arg: String? = null): Intent =
