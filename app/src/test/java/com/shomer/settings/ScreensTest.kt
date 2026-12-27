@@ -76,6 +76,7 @@ class ScreensTest {
         assertEquals(Screens.WIFI to null, Screens.forIntent(Intent(Settings.ACTION_WIFI_SETTINGS)))
         assertEquals(Screens.MAIN to null, Screens.forIntent(Intent("android.settings.SOMETHING_NEW")))
         assertEquals(Screens.NIGHT_LIGHT to null, Screens.forIntent(Intent("android.settings.NIGHT_DISPLAY_SETTINGS")))
+        assertEquals(Screens.WALLPAPERS to "content://media/1", Screens.forIntent(Intent(Wallpapers.ACTION, Uri.parse("content://media/1"))))
         val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:com.example"))
         assertEquals(Screens.APP to "com.example", Screens.forIntent(details))
         val notifications = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, "com.example")

@@ -19,6 +19,7 @@ object Screens {
     const val SOUND_LIST = "sound_list"
     const val DISPLAY = "display"
     const val NIGHT_LIGHT = "night_light"
+    const val WALLPAPERS = "wallpapers"
     const val BATTERY = "battery"
     const val STORAGE = "storage"
     const val SECURITY = "security"
@@ -50,7 +51,7 @@ object Screens {
     val ALL = listOf(MAIN, NETWORK, WIFI, MOBILE, BLUETOOTH, APPS, APP, NOTIFICATIONS, SOUND, SOUND_LIST, DISPLAY, NIGHT_LIGHT,
         BATTERY, STORAGE, SECURITY, LOCATION, ACCESSIBILITY, SYSTEM, LANGUAGES, KEYBOARD, LAYOUTS, DATE_TIME, ZONES,
         RESET, ABOUT, HOTSPOT, HOTSPOT_QR, DATA_USAGE, SIMS, DND, DND_RULE, DND_STARRED, CALLS, KEYPAD, EMERGENCY, SEARCH,
-        CAR_APPS, FAVORITES)
+        CAR_APPS, FAVORITES, WALLPAPERS)
 
     fun create(name: String, arg: String?): Screen = when (name) {
         NETWORK -> NetworkScreen()
@@ -65,6 +66,7 @@ object Screens {
         SOUND_LIST -> SoundListScreen(arg?.toIntOrNull() ?: RingtoneManager.TYPE_RINGTONE)
         DISPLAY -> DisplayScreen()
         NIGHT_LIGHT -> NightLightScreen()
+        WALLPAPERS -> WallpapersScreen(arg)
         BATTERY -> BatteryScreen()
         STORAGE -> StorageScreen()
         SECURITY -> SecurityScreen()
@@ -128,6 +130,7 @@ object Screens {
         Settings.ACTION_DISPLAY_SETTINGS to DISPLAY,
         "android.settings.DARK_THEME_SETTINGS" to DISPLAY,
         "android.settings.NIGHT_DISPLAY_SETTINGS" to NIGHT_LIGHT,
+        Wallpapers.ACTION to WALLPAPERS,
         Settings.ACTION_BATTERY_SAVER_SETTINGS to BATTERY,
         Intent.ACTION_POWER_USAGE_SUMMARY to BATTERY,
         Settings.ACTION_INTERNAL_STORAGE_SETTINGS to STORAGE,
@@ -145,12 +148,13 @@ object Screens {
         Settings.ACTION_DEVICE_INFO_SETTINGS to ABOUT,
     )
 
-    /** The page (and its argument: the app an app page is about) an intent asks for. */
+    /** The page (and its argument: the app an app page is about, the photo handed to Wallpapers) an intent asks for. */
     fun forIntent(intent: Intent): Pair<String, String?> {
         val name = ACTIONS[intent.action] ?: MAIN
         val arg = when (name) {
             APP -> intent.data?.takeIf { it.scheme == "package" }?.schemeSpecificPart
                 ?: intent.getStringExtra(Settings.EXTRA_APP_PACKAGE)
+            WALLPAPERS -> intent.data?.toString()
             else -> null
         }
         return if (name == APP && arg == null) APPS to null else name to arg

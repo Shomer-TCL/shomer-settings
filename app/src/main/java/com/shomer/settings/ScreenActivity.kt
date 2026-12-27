@@ -354,7 +354,10 @@ open class ScreenActivity : Activity(), ScreenHost {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
-        results.remove(requestCode)?.let { callback -> safely("take a result") { callback(resultCode, data) } }
+        val callback = results.remove(requestCode)
+        if (callback != null) safely("take a result") { callback(resultCode, data) }
+        // The photo picker can take the memory this process had; its answer still counts.
+        else (screen as? WallpapersScreen)?.let { safely("take a photo") { it.picked(resultCode, data) } }
         refresh()
     }
 
@@ -438,6 +441,12 @@ open class ScreenActivity : Activity(), ScreenHost {
         val bitmap = text?.let { Qr.bitmap(it, Look.px(this, 150)) }
         codeView.setImageBitmap(bitmap)
         codeView.visibility = if (bitmap == null) View.GONE else View.VISIBLE
+    }
+
+    override fun showPicture(picture: android.graphics.Bitmap?) {
+        codeView.setImageBitmap(picture)
+        codeView.layoutParams = codeView.layoutParams.apply { height = picture?.height ?: 0 }
+        codeView.visibility = if (picture == null) View.GONE else View.VISIBLE
     }
 
     // ── Keys ────────────────────────────────────────────────────────────────────────────────

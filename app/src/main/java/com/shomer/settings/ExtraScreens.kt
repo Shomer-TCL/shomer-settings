@@ -110,6 +110,7 @@ object SearchIndex {
         SearchEntry("Keypad & flip", Screens.KEYPAD, "keys key sounds vibration power key lock sound charging"),
         SearchEntry("Favorites button", Screens.FAVORITES, "favourites key shortcut opens app star"),
         SearchEntry("Display", Screens.DISPLAY, "brightness screen timeout light dark theme text size"),
+        SearchEntry("Wallpapers", Screens.WALLPAPERS, "wallpaper picture photo background lock screen outer cover outside brightness"),
         SearchEntry("Night Light", Screens.NIGHT_LIGHT, "blue light warm evening"),
         SearchEntry("Battery", Screens.BATTERY, "saver percentage power"),
         SearchEntry("Storage", Screens.STORAGE, "space free memory files"),

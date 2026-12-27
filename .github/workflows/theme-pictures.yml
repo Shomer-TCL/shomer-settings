@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       what:
-        description: 'theme: the main pages in both looks; saver: the unit tests, and Battery saver dark and back; rows: the unit tests, and rows that failed on the phone'
+        description: 'theme: the main pages in both looks; saver: the unit tests, and Battery saver dark and back; rows: the unit tests, and rows that failed on the phone; wallpapers: the unit tests, and the Wallpapers page with Shomer Gallery'
         type: choice
-        options: [theme, saver, rows]
+        options: [theme, saver, rows, wallpapers]
         default: theme
 
 permissions:
@@ -65,6 +65,17 @@ jobs:
           done
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --key "$RUNNER_TEMP/platform.pk8" --cert "$RUNNER_TEMP/platform.x509.pem" \
             --out platform-signed.apk app/build/outputs/apk/debug/*.apk
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: inputs.what == 'wallpapers'
+        with:
+          repository: Shomer-TCL/G9
+          path: gallery
+          persist-credentials: false
+      - name: Build Shomer Gallery
+        if: inputs.what == 'wallpapers'
+        run: |
+          sdkmanager "platforms;android-36"
+          cd gallery && git log -1 --format=%H && ./gradlew --no-daemon :app:assembleDebug
       - name: Enable Android emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -87,7 +98,7 @@ jobs:
             adb shell wm size 240x320
             adb shell wm density 120
             sleep 3
-            if [ '${{ inputs.what }}' = saver ]; then python3 .github/theme/saver_pics.py platform-signed.apk shots; elif [ '${{ inputs.what }}' = rows ]; then python3 .github/theme/rows_pics.py shots; else python3 .github/theme/theme_pics.py com.shomer.settings .github/theme/plan.json shots; fi
+            if [ '${{ inputs.what }}' = saver ]; then python3 .github/theme/saver_pics.py platform-signed.apk shots; elif [ '${{ inputs.what }}' = wallpapers ]; then python3 .github/theme/wallpapers_pics.py gallery/app/build/outputs/apk/debug/app-debug.apk shots; elif [ '${{ inputs.what }}' = rows ]; then python3 .github/theme/rows_pics.py shots; else python3 .github/theme/theme_pics.py com.shomer.settings .github/theme/plan.json shots; fi
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

@@ -251,6 +251,7 @@ class DisplayScreen : Screen("Display") {
             Row("Night Light", NightLight.summary(context), adjust = { if (!NightLight.set(context, !NightLight.on(context))) say("Android didn't change it") }, ok = {
                 open(Screens.NIGHT_LIGHT)
             }),
+            Row("Wallpapers", "lock screen, outer screen") { open(Screens.WALLPAPERS) },
             Row("Auto-rotate", onOff(AutoRotate.on(context)), adjust = {
                 if (!AutoRotate.set(context, !AutoRotate.on(context))) say("Android didn't change it")
             }),

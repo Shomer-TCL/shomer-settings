@@ -57,6 +57,8 @@ interface ScreenHost {
     fun close()
     /** Shows [text] as a big QR code over the page (a hotspot to join); null hides it. */
     fun showCode(text: String?) {}
+    /** Shows [picture] over the rows (the wallpapers in use); null hides it. */
+    fun showPicture(picture: android.graphics.Bitmap?) {}
 }
 
 /**
