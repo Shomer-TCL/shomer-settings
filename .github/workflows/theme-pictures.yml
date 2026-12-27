@@ -3,6 +3,12 @@ name: Theme pictures
 # By hand only. Pictures of the main pages in the light and the dark look on a 240x320 Android 11 emulator.
 on:
   workflow_dispatch:
+    inputs:
+      what:
+        description: 'theme: the main pages in both looks; saver: the unit tests, and Battery saver dark and back'
+        type: choice
+        options: [theme, saver]
+        default: theme
 
 permissions:
   contents: read
@@ -40,7 +46,7 @@ jobs:
           restore-keys: |
             shomer-deps-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-gradle8.14.5-agp8.13.0-theme-pictures-pictures-
       - name: Build a debug APK
-        run: bash .github/scripts/gradle-retry.sh --no-daemon :app:assembleDebug
+        run: bash .github/scripts/gradle-retry.sh --no-daemon ${{ inputs.what != 'theme' && ':app:testDebugUnitTest' || '' }} :app:assembleDebug
       - name: Save dependency cache from trusted successful build
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.shomer_dependencies.outputs.cache-hit != 'true'
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
@@ -81,7 +87,7 @@ jobs:
             adb shell wm size 240x320
             adb shell wm density 120
             sleep 3
-            python3 .github/theme/theme_pics.py com.shomer.settings .github/theme/plan.json shots
+            if [ '${{ inputs.what }}' = saver ]; then python3 .github/theme/saver_pics.py platform-signed.apk shots; else python3 .github/theme/theme_pics.py com.shomer.settings .github/theme/plan.json shots; fi
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
