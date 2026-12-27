@@ -45,7 +45,7 @@ def texts(): return [t for t, _, _ in nodes()]
 
 
 def keys(*k):
-    sh("input keyevent " + " ".join(k)); time.sleep(1.5)
+    sh("input keyevent " + " ".join("KEYCODE_" + x for x in k)); time.sleep(1.5)
 
 
 def page(action, *more):
@@ -85,7 +85,7 @@ small_app()
 page("android.settings.APPLICATION_SETTINGS"); time.sleep(4)
 print("its icon after Settings started:", sh(f"dumpsys package {STOCK} | grep -A4 disabledComponents"))
 sh(f"pm enable {STOCK}/.Settings")
-print("launcher entry:", sh(f"cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER {STOCK}"))
+print("launcher entry:", sh(f"cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER | grep {STOCK}"))
 app(STOCK); seen = texts(); pic("1-android-settings-page")
 check("its page has no Open", "Open" not in seen and "Notifications" in seen and STOCK in seen, seen)
 sh(f"am force-stop {PKG}; pm enable {STOCK}/.Settings")
@@ -143,7 +143,7 @@ for row, setting in (("7", "ringtone"), ("8", "notification_sound"), ("9", "alar
     keys("DPAD_CENTER", "1"); keys("DPAD_CENTER"); check(setting + ": none", now() in ("null", ""), now()); pic(f"8-{setting}-none")
 
 # The SIM's name.
-name = lambda: sh("content query --uri content://telephony/siminfo --projection display_name:name_source")
+name = lambda: sh("dumpsys isub | grep -o 'displayName=[^ ]* *[a-zA-Z]*=[^ ]*' | head -3")
 page("android.settings.SIM_SETTINGS"); before = name(); keys("1", "DPAD_CENTER"); sh("input text Work"); time.sleep(1); pic("9-sim-name")
 keys("DPAD_CENTER"); time.sleep(2); pic("9-sim-renamed"); check("the SIM is renamed", "Work" in name(), (before, name(), texts()))
 
