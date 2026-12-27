@@ -8,10 +8,10 @@ on:
     inputs:
       tag:
         description: Tag the release will get when it is published
-        default: 'v0.1.8'
+        default: 'v0.1.9'
       title:
         description: Release title
-        default: '0.1.8'
+        default: '0.1.9'
 
 permissions:
   contents: write
@@ -73,7 +73,7 @@ jobs:
           ls -l "$apk"
           api="https://api.github.com/repos/$GITHUB_REPOSITORY"
           body=$(jq -n --arg t "$TAG" --arg n "$TITLE" --arg c "$GITHUB_SHA" \
-            '{tag_name: $t, name: $n, target_commitish: $c, body: "Settings has a light and a dark look, picked under Display, Theme. The battery percentage shows in the status bar when it is turned on.", draft: true, prerelease: false}')
+            '{tag_name: $t, name: $n, target_commitish: $c, body: "Android'"'"'s own Settings is no longer in the list of apps. Rows that did nothing or failed work now: notifications per app, Do not disturb, ringtones, Data saver, uninstalling and more.", draft: true, prerelease: false}')
           id=$(curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "$api/releases" -d "$body" | jq -r .id)
           curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/vnd.android.package-archive" \

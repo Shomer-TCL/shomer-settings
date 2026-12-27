@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       what:
-        description: 'theme: the main pages in both looks; saver: the unit tests, and Battery saver dark and back'
+        description: 'theme: the main pages in both looks; saver: the unit tests, and Battery saver dark and back; rows: the unit tests, and rows that failed on the phone'
         type: choice
-        options: [theme, saver]
+        options: [theme, saver, rows]
         default: theme
 
 permissions:
@@ -87,7 +87,7 @@ jobs:
             adb shell wm size 240x320
             adb shell wm density 120
             sleep 3
-            if [ '${{ inputs.what }}' = saver ]; then python3 .github/theme/saver_pics.py platform-signed.apk shots; else python3 .github/theme/theme_pics.py com.shomer.settings .github/theme/plan.json shots; fi
+            if [ '${{ inputs.what }}' = saver ]; then python3 .github/theme/saver_pics.py platform-signed.apk shots; elif [ '${{ inputs.what }}' = rows ]; then python3 .github/theme/rows_pics.py shots; else python3 .github/theme/theme_pics.py com.shomer.settings .github/theme/plan.json shots; fi
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
