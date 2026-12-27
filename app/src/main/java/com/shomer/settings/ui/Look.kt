@@ -12,7 +12,7 @@ import android.widget.TextView
 /**
  * The Shomer "modern-1" look, the same as the Shomer launcher's Look.java: a page, cards on it, one
  * blue accent and a blue focus ring. There are two, following the phone's own light or dark
- * setting ([use]): a creamy light one and a deep blue-black one. Sizes are given in the 240-wide mock's pixels
+ * setting ([use]): a light bluish white one and a deep blue-black one. Sizes are given in the 240-wide mock's pixels
  * and scaled to the screen with [px], so the TCL Flip 2's 240x320 screen gets them one to one.
  */
 object Look {
@@ -20,17 +20,17 @@ object Look {
     var dark = false
         private set
 
-    val BG get() = pick(0xFFF3ECDD, 0xFF0B0E13)
-    val CARD get() = pick(0xFFFBF6EA, 0xFF161B22)
-    val CARD2 get() = pick(0xFFEDE4D1, 0xFF1C222B)
-    val LINE get() = pick(0xFFDDD3BE, 0xFF232A35)
-    val TX get() = pick(0xFF1C222B, 0xFFF2F4F7)
-    val DIM get() = pick(0xFF565E6B, 0xFF9AA4B2)
-    val ACC get() = pick(0xFF1F5FBF, 0xFF3D8BFF)
-    val FOCUS_FILL get() = pick(0xFFBDD3EE, 0xFF1E2A3C)
-    val SOFT_BAR get() = pick(0xFFE8DFCC, 0xFF10141A)
-    val HINT get() = pick(0xFF656C78, 0xFF6B7688)
-    val ON get() = pick(0xFF1B6E32, 0xFF3FB950)
+    val BG get() = pick(0xFFE2ECF7, 0xFF0B0E13)
+    val CARD get() = pick(0xFFF1F7FD, 0xFF161B22)
+    val CARD2 get() = pick(0xFFD5E3F2, 0xFF1C222B)
+    val LINE get() = pick(0xFFBFD1E6, 0xFF232A35)
+    val TX get() = pick(0xFF14202E, 0xFFF2F4F7)
+    val DIM get() = pick(0xFF4C5B70, 0xFF9AA4B2)
+    val ACC get() = pick(0xFF1B57B0, 0xFF3D8BFF)
+    val FOCUS_FILL get() = pick(0xFFA9CBF1, 0xFF1E2A3C)
+    val SOFT_BAR get() = pick(0xFFCFDFF0, 0xFF10141A)
+    val HINT get() = pick(0xFF56657A, 0xFF6B7688)
+    val ON get() = pick(0xFF17652C, 0xFF3FB950)
     val SCRIM get() = pick(0x99000000, 0xB3000000)
 
     /** Text on [FOCUS_FILL]: the main line, and the smaller line or label beside it. */
