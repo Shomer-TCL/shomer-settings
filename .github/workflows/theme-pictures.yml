@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       what:
-        description: 'theme: the main pages in both looks; saver: the unit tests, and Battery saver dark and back; rows: the unit tests, and rows that failed on the phone; wallpapers: the unit tests, and the Wallpapers page with Shomer Gallery'
+        description: 'theme: the main pages in both looks; saver: the unit tests, and Battery saver dark and back; rows: the unit tests, and rows that failed on the phone; wallpapers: the Wallpapers page with Shomer Gallery'
         type: choice
         options: [theme, saver, rows, wallpapers]
         default: theme
@@ -46,7 +46,7 @@ jobs:
           restore-keys: |
             shomer-deps-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-gradle8.14.5-agp8.13.0-theme-pictures-pictures-
       - name: Build a debug APK
-        run: bash .github/scripts/gradle-retry.sh --no-daemon ${{ inputs.what != 'theme' && ':app:testDebugUnitTest' || '' }} :app:assembleDebug
+        run: bash .github/scripts/gradle-retry.sh --no-daemon ${{ (inputs.what == 'saver' || inputs.what == 'rows') && ':app:testDebugUnitTest' || '' }} :app:assembleDebug
       - name: Save dependency cache from trusted successful build
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.shomer_dependencies.outputs.cache-hit != 'true'
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
@@ -74,6 +74,7 @@ jobs:
       - name: Build Shomer Gallery
         if: inputs.what == 'wallpapers'
         run: |
+          sudo apt-get update -q && sudo apt-get install -y -q python3-pil ffmpeg
           sdkmanager "platforms;android-36"
           cd gallery && git log -1 --format=%H && ./gradlew --no-daemon :app:assembleDebug
       - name: Enable Android emulator acceleration
