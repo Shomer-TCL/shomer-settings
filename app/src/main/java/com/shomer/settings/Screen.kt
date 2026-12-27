@@ -101,6 +101,11 @@ abstract class Screen(open val title: String) {
     protected fun choose(question: String, choices: List<Pair<String, () -> Unit>>) = host.choose(question, choices)
     protected fun refresh() = host.refresh()
 
+    /** Runs [write], which saves a setting, and says so when Android didn't take it. */
+    protected fun save(write: () -> Boolean) {
+        if (!runCatching(write).getOrDefault(false)) say("Android didn't change it")
+    }
+
     /** True (and says so) when the phone's management has locked this setting: a
      *  UserManager.DISALLOW_* restriction a filter or MDM set. Every row that changes a setting a
      *  restriction can cover asks first, so these Settings never undo what the filter set. */

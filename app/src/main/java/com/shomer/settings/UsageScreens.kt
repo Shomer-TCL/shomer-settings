@@ -148,6 +148,8 @@ class DataUsageScreen : Screen("Data usage") {
 
 /** The SIMs in the phone, which one data, calls and texts use. */
 object Sims {
+    private const val NAMED_BY_USER = 2   // SubscriptionManager.NAME_SOURCE_USER_INPUT
+
     fun manager(context: Context): SubscriptionManager? = context.getSystemService(SubscriptionManager::class.java)
 
     fun list(context: Context): List<SubscriptionInfo> =
@@ -176,8 +178,8 @@ object Sims {
 
     fun rename(context: Context, info: SubscriptionInfo, name: String): Boolean {
         val sm = manager(context) ?: return false
-        // setDisplayName returns the rows changed (an Int), so call() is right here.
-        return (Hidden.call(sm, "setDisplayName", String::class.java to name, Hidden.INT to info.subscriptionId) as? Int ?: 0) > 0
+        // Hidden; returns the rows changed (an Int), so call() is right here.
+        return (Hidden.call(sm, "setDisplayName", String::class.java to name, Hidden.INT to info.subscriptionId, Hidden.INT to NAMED_BY_USER) as? Int ?: 0) > 0
     }
 }
 

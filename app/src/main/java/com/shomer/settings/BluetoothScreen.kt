@@ -116,14 +116,8 @@ class BluetoothScreen : Screen("Bluetooth") {
     private fun isConnected(device: BluetoothDevice) = Hidden.call(device, "isConnected") as? Boolean == true
 
     private fun connect(device: BluetoothDevice) {
-        // Android 12+: BluetoothAdapter.connectAllEnabledProfiles(device) (@SystemApi).
-        // Android 11: the hidden BluetoothDevice.connect() does the same job.
         val adapter = adapter() ?: return
-        val result = if (android.os.Build.VERSION.SDK_INT >= 31) {
-            Hidden.call(adapter, "connectAllEnabledProfiles", BluetoothDevice::class.java to device)
-        } else {
-            Hidden.call(device, "connect")
-        }
+        val result = Hidden.call(adapter, "connectAllEnabledProfiles", BluetoothDevice::class.java to device)
         if (result == null || result == false) {
             say("Android didn't connect ${device.name ?: device.address}")
         } else {

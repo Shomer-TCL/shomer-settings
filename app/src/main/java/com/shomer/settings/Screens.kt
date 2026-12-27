@@ -1,6 +1,7 @@
 package com.shomer.settings
 
 import android.content.Intent
+import android.media.RingtoneManager
 import android.net.Uri
 import android.provider.Settings
 
@@ -15,6 +16,7 @@ object Screens {
     const val APP = "app"
     const val NOTIFICATIONS = "notifications"
     const val SOUND = "sound"
+    const val SOUND_LIST = "sound_list"
     const val DISPLAY = "display"
     const val NIGHT_LIGHT = "night_light"
     const val BATTERY = "battery"
@@ -45,7 +47,7 @@ object Screens {
     const val CAR_APPS = "car_apps"
 
     /** Every page name, for checks. */
-    val ALL = listOf(MAIN, NETWORK, WIFI, MOBILE, BLUETOOTH, APPS, APP, NOTIFICATIONS, SOUND, DISPLAY, NIGHT_LIGHT,
+    val ALL = listOf(MAIN, NETWORK, WIFI, MOBILE, BLUETOOTH, APPS, APP, NOTIFICATIONS, SOUND, SOUND_LIST, DISPLAY, NIGHT_LIGHT,
         BATTERY, STORAGE, SECURITY, LOCATION, ACCESSIBILITY, SYSTEM, LANGUAGES, KEYBOARD, LAYOUTS, DATE_TIME, ZONES,
         RESET, ABOUT, HOTSPOT, HOTSPOT_QR, DATA_USAGE, SIMS, DND, DND_RULE, DND_STARRED, CALLS, KEYPAD, EMERGENCY, SEARCH,
         CAR_APPS, FAVORITES)
@@ -60,6 +62,7 @@ object Screens {
         APP -> AppScreen(arg.orEmpty())
         NOTIFICATIONS -> NotificationsScreen()
         SOUND -> SoundScreen()
+        SOUND_LIST -> SoundListScreen(arg?.toIntOrNull() ?: RingtoneManager.TYPE_RINGTONE)
         DISPLAY -> DisplayScreen()
         NIGHT_LIGHT -> NightLightScreen()
         BATTERY -> BatteryScreen()

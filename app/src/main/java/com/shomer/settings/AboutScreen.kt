@@ -32,7 +32,7 @@ class AboutScreen : Screen("About phone") {
         return buildList {
             add(Row("Device name", name) {
                 host.ask(FieldRequest("The phone's name", FieldKind.TEXT, name) { typed ->
-                    if (typed.isNotBlank()) Settings.Global.putString(resolver, Settings.Global.DEVICE_NAME, typed.trim())
+                    if (typed.isNotBlank()) save { Settings.Global.putString(resolver, Settings.Global.DEVICE_NAME, typed.trim()) }
                 })
             })
             add(Row("Model", About.model()))

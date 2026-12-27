@@ -141,14 +141,14 @@ class CallsScreen : Screen("Calls") {
         }
         val tones = context.systemInt("dtmf_tone_type", 0)
         add(Row("Tone length", if (tones == 1) "long" else "normal", adjust = {
-            Settings.System.putInt(context.contentResolver, "dtmf_tone_type", if (tones == 1) 0 else 1)
+            save { Settings.System.putInt(context.contentResolver, "dtmf_tone_type", if (tones == 1) 0 else 1) }
         }))
 
         add(header("Ringing"))
         add(Row("Ringtone and volume", Sound.summary(context)) { open(Screens.SOUND) })
         val vibrate = context.systemInt("vibrate_when_ringing", 0) == 1
         add(Row("Vibrate when ringing", onOff(vibrate), adjust = {
-            Settings.System.putInt(context.contentResolver, "vibrate_when_ringing", if (vibrate) 0 else 1)
+            save { Settings.System.putInt(context.contentResolver, "vibrate_when_ringing", if (vibrate) 0 else 1) }
         }))
 
         add(header("From your carrier"))

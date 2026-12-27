@@ -38,6 +38,8 @@
     <uses-permission android:name="android.permission.CREATE_USERS" />
     <uses-permission android:name="android.permission.STORAGE_INTERNAL" />
     <uses-permission android:name="android.permission.MANAGE_NOTIFICATIONS" />
+    <!-- Android 11 lets only the system or a holder of this change an app's notifications and Do not disturb. -->
+    <uses-permission android:name="android.permission.STATUS_BAR_SERVICE" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.MODIFY_DAY_NIGHT_MODE" />
     <!-- Night Light through ColorDisplayManager; without it, through its secure settings. -->
@@ -48,6 +50,10 @@
     <uses-permission android:name="android.permission.FORCE_STOP_PACKAGES" />
     <uses-permission android:name="android.permission.CLEAR_APP_USER_DATA" />
     <uses-permission android:name="android.permission.DELETE_PACKAGES" />
+    <!-- Android's uninstall question answers only an app that declares this. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- Clear cache, on an app's page. -->
+    <uses-permission android:name="android.permission.INTERNAL_DELETE_CACHE_FILES" />
     <uses-permission android:name="android.permission.CHANGE_COMPONENT_ENABLED_STATE" />
     <uses-permission android:name="android.permission.GRANT_RUNTIME_PERMISSIONS" />
     <uses-permission android:name="android.permission.MASTER_CLEAR" />
@@ -57,6 +63,8 @@
     <uses-permission android:name="android.permission.OVERRIDE_WIFI_CONFIG" />
     <!-- Data usage: NetworkStatsManager for every app. -->
     <uses-permission android:name="android.permission.READ_NETWORK_USAGE_HISTORY" />
+    <!-- Data saver. -->
+    <uses-permission android:name="android.permission.MANAGE_NETWORK_POLICY" />
     <!-- Do not disturb: picking starred contacts. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- The Shomer phone app's call options (flip to answer, record calls...). -->

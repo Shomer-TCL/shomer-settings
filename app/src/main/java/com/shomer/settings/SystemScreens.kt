@@ -56,7 +56,7 @@ object Languages {
 class LanguagesScreen : Screen("Languages") {
     private val locales by lazy { Languages.supported(context) }
 
-    override fun subtitle() = "the phone's language · the Nine apps stay in English"
+    override fun subtitle() = "the phone's language · Shomer apps stay in English"
     override fun hint() = "ok choose · ←→ next letter · ‹ back"
 
     override fun rows() = locales.map { locale ->
@@ -248,10 +248,10 @@ class DateTimeScreen : Screen("Date and time") {
         val auto = context.globalInt(Settings.Global.AUTO_TIME, 1) == 1
         val autoZone = context.globalInt(Settings.Global.AUTO_TIME_ZONE, 1) == 1
         val clock24 = Clock.is24(context)
-        add(Row("Automatic date and time", onOff(auto), adjust = { if (!locked(android.os.UserManager.DISALLOW_CONFIG_DATE_TIME)) Settings.Global.putInt(resolver, Settings.Global.AUTO_TIME, if (auto) 0 else 1) }))
-        add(Row("Automatic time zone", onOff(autoZone), adjust = { if (!locked(android.os.UserManager.DISALLOW_CONFIG_DATE_TIME)) Settings.Global.putInt(resolver, Settings.Global.AUTO_TIME_ZONE, if (autoZone) 0 else 1) }))
+        add(Row("Automatic date and time", onOff(auto), adjust = { if (!locked(android.os.UserManager.DISALLOW_CONFIG_DATE_TIME)) save { Settings.Global.putInt(resolver, Settings.Global.AUTO_TIME, if (auto) 0 else 1) } }))
+        add(Row("Automatic time zone", onOff(autoZone), adjust = { if (!locked(android.os.UserManager.DISALLOW_CONFIG_DATE_TIME)) save { Settings.Global.putInt(resolver, Settings.Global.AUTO_TIME_ZONE, if (autoZone) 0 else 1) } }))
         add(Row("Time zone", DateTime.zoneLabel(TimeZone.getDefault().id)) { if (!locked(android.os.UserManager.DISALLOW_CONFIG_DATE_TIME)) open(Screens.ZONES) })
-        add(Row("24-hour clock", onOff(clock24), adjust = { Settings.System.putString(resolver, Settings.System.TIME_12_24, if (clock24) "12" else "24") }))
+        add(Row("24-hour clock", onOff(clock24), adjust = { save { Settings.System.putString(resolver, Settings.System.TIME_12_24, if (clock24) "12" else "24") } }))
         if (!auto) {
             add(header("By hand: ←→ change, OK on Time types it"))
             add(Row("Date", DateTime.format("EEE d MMM yyyy"), adjust = { shift(it * DAY) }))

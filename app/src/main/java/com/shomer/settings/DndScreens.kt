@@ -371,7 +371,7 @@ class DndScreen : Screen("Do not disturb") {
     }
 
     private fun putDuration(minutes: Int) {
-        Settings.Secure.putInt(context.contentResolver, Dnd.DURATION, minutes)
+        save { Settings.Secure.putInt(context.contentResolver, Dnd.DURATION, minutes) }
         refresh()
     }
 

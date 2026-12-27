@@ -2,9 +2,11 @@ package com.shomer.settings
 
 import android.app.UiModeManager
 import android.content.Context
-import android.content.Intent
 import android.content.res.Configuration
+import android.content.res.Resources
+import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.BatteryManager
@@ -68,36 +70,103 @@ class SoundScreen : Screen("Sound & vibration") {
             add(soundRow("Alarm sound", RingtoneManager.TYPE_ALARM))
             val vibrateOnRing = context.systemInt("vibrate_when_ringing", 0) == 1
             add(Row("Vibrate when ringing", onOff(vibrateOnRing), adjust = {
-                Settings.System.putInt(context.contentResolver, "vibrate_when_ringing", if (vibrateOnRing) 0 else 1)
+                save { Settings.System.putInt(context.contentResolver, "vibrate_when_ringing", if (vibrateOnRing) 0 else 1) }
             }))
             val keyTones = context.systemInt(Settings.System.DTMF_TONE_WHEN_DIALING, 1) == 1
             add(Row("Keypad tones", onOff(keyTones), adjust = {
-                Settings.System.putInt(context.contentResolver, Settings.System.DTMF_TONE_WHEN_DIALING, if (keyTones) 0 else 1)
+                save { Settings.System.putInt(context.contentResolver, Settings.System.DTMF_TONE_WHEN_DIALING, if (keyTones) 0 else 1) }
             }))
         }
     }
 
-    private fun soundRow(label: String, type: Int): Row {
-        val uri = RingtoneManager.getActualDefaultRingtoneUri(context, type)
-        val name = uri?.let { RingtoneManager.getRingtone(context, it)?.getTitle(context) } ?: "none"
-        return Row(label, name) {
-            val pick = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
-                .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, type)
-                .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, uri)
-                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
-                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false)
-            host.startForResult(pick) { result, data ->
-                if (result == android.app.Activity.RESULT_OK) {
-                    val key = RingtoneManager.EXTRA_RINGTONE_PICKED_URI
-                    if (data == null || !data.hasExtra(key)) {
-                        say("Android didn't return a sound choice.")
-                        return@startForResult
-                    }
-                    @Suppress("DEPRECATION")
-                    val chosen: Uri? = data.getParcelableExtra(key)
-                    RingtoneManager.setActualDefaultRingtoneUri(context, type, chosen)
-                }
+    private fun soundRow(label: String, type: Int): Row =
+        Row(label, Sounds.name(context, Sounds.current(context, type))) { open(Screens.SOUND_LIST, "$type") }
+}
+
+/** The phone's own ringtones, notification and alarm sounds. No app on the phone answers Android's sound picker,
+ *  so the list is here. */
+object Sounds {
+    class Choice(val title: String, val uri: Uri)
+
+    fun current(context: Context, type: Int): Uri? = RingtoneManager.getActualDefaultRingtoneUri(context, type)
+
+    fun name(context: Context, uri: Uri?): String =
+        if (uri == null) "none" else runCatching { RingtoneManager.getRingtone(context, uri)?.getTitle(context) }.getOrNull() ?: "not known"
+
+    fun list(context: Context, type: Int): List<Choice> = runCatching {
+        val sounds = RingtoneManager(context).apply { setType(type) }
+        sounds.cursor?.use { c ->
+            (0 until c.count).mapNotNull { at ->
+                val uri = sounds.getRingtoneUri(at)
+                if (uri == null || !c.moveToPosition(at)) null else Choice(c.getString(RingtoneManager.TITLE_COLUMN_INDEX).orEmpty(), uri)
             }
+        }.orEmpty()
+    }.onFailure { android.util.Log.w("Settings", "Couldn't list the sounds", it) }.getOrDefault(emptyList())
+
+    /** The setting may hold more than the address itself (its title, as "?title="). */
+    fun same(a: Uri?, b: Uri?) = plain(a) == plain(b)
+    private fun plain(uri: Uri?) = uri?.buildUpon()?.clearQuery()?.build()
+
+    /** Null is no sound. True only when the phone then has it as the one in use. */
+    fun choose(context: Context, type: Int, uri: Uri?): Boolean = runCatching {
+        RingtoneManager.setActualDefaultRingtoneUri(context, type, uri)
+        same(current(context, type), uri)
+    }.getOrDefault(false)
+}
+
+/** The sounds to pick from for one kind: OK takes one and plays it, OK on it again stops it, and leaving the page does too. */
+class SoundListScreen(private val type: Int) : Screen(
+    when (type) {
+        RingtoneManager.TYPE_NOTIFICATION -> "Notification sound"
+        RingtoneManager.TYPE_ALARM -> "Alarm sound"
+        else -> "Ringtone"
+    },
+) {
+    private val sounds by lazy { Sounds.list(context, type) }
+    private var playing: Ringtone? = null
+
+    override fun subtitle() = Sounds.name(context, Sounds.current(context, type))
+    override fun hint() = "ok choose, play · ←→ next letter · ‹ back"
+
+    override fun rows(): List<Row> = buildList {
+        val current = Sounds.current(context, type)
+        add(Row("None", "no sound", marked = current == null, key = "none") { pick(null) })
+        // One that isn't among the phone's own, set by another app: shown, so the tick is never missing.
+        if (current != null && sounds.none { Sounds.same(it.uri, current) }) {
+            add(Row(Sounds.name(context, current), "in use now", marked = true, key = "now") { pick(current) })
+        }
+        sounds.forEach { sound ->
+            add(Row(sound.title, marked = Sounds.same(sound.uri, current), key = sound.uri.toString()) { pick(sound.uri) })
+        }
+    }
+
+    override fun initialRow() = rows().indexOfFirst { it.marked }.coerceAtLeast(0)
+
+    override fun jump(from: Int, direction: Int) = jumpByKey(rows().map { it.title.firstOrNull()?.uppercaseChar() }, from, direction)
+
+    override fun onHide() = stop()
+
+    private fun stop() {
+        playing?.stop()
+        playing = null
+    }
+
+    private fun pick(uri: Uri?) {
+        val same = Sounds.same(uri, Sounds.current(context, type))
+        val wasPlaying = playing?.isPlaying == true
+        stop()
+        if (same && wasPlaying) return
+        if (!same && !Sounds.choose(context, type, uri)) return say("Android didn't change it")
+        if (uri == null) return
+        playing = RingtoneManager.getRingtone(context, uri)?.apply {
+            audioAttributes = AudioAttributes.Builder().setUsage(
+                when (type) {
+                    RingtoneManager.TYPE_NOTIFICATION -> AudioAttributes.USAGE_NOTIFICATION
+                    RingtoneManager.TYPE_ALARM -> AudioAttributes.USAGE_ALARM
+                    else -> AudioAttributes.USAGE_NOTIFICATION_RINGTONE
+                },
+            ).build()
+            play()
         }
     }
 }
@@ -113,6 +182,13 @@ fun bar(value: Int, max: Int, width: Int = 10): String {
 
 object Display {
     val TIMEOUTS = listOf(15_000, 30_000, 60_000, 120_000, 300_000, 600_000, 1_800_000)
+
+    /** Whether this phone can set its brightness by the light around it; the TCL Flip 2 can't. */
+    fun canAdapt(): Boolean {
+        val phone = Resources.getSystem()
+        val id = phone.getIdentifier("config_automatic_brightness_available", "bool", "android")
+        return id != 0 && phone.getBoolean(id)
+    }
 
     fun timeoutText(ms: Int): String = if (ms < 60_000) "${ms / 1000} seconds" else "${ms / 60_000} min"
 
@@ -138,19 +214,21 @@ class DisplayScreen : Screen("Display") {
         val dark = PhoneTheme.dark(uiMode?.nightMode, saver, context.resources.configuration.uiMode)
         val scale = Settings.System.getFloat(resolver, Settings.System.FONT_SCALE, 1.0f)
         val stayOn = context.globalInt(Settings.Global.STAY_ON_WHILE_PLUGGED_IN, 0) != 0
-        return listOf(
+        return listOfNotNull(
             Row("Brightness", bar((brightness * 20 + 127) / 255, 20), adjust = { direction ->
                 if (locked(android.os.UserManager.DISALLOW_CONFIG_BRIGHTNESS)) return@Row
                 val next = (brightness + direction * 13).coerceIn(1, 255)
-                Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, next)
+                save { Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, next) }
             }),
-            Row("Adaptive brightness", onOff(auto), adjust = {
+            if (Display.canAdapt()) Row("Adaptive brightness", onOff(auto), adjust = {
                 if (locked(android.os.UserManager.DISALLOW_CONFIG_BRIGHTNESS)) return@Row
-                Settings.System.putInt(
-                    resolver, Settings.System.SCREEN_BRIGHTNESS_MODE,
-                    if (auto) Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL else Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC,
-                )
-            }),
+                save {
+                    Settings.System.putInt(
+                        resolver, Settings.System.SCREEN_BRIGHTNESS_MODE,
+                        if (auto) Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL else Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC,
+                    )
+                }
+            }) else null,
             Row("Screen off after", Display.timeoutText(timeout), adjust = { direction ->
                 if (locked(android.os.UserManager.DISALLOW_CONFIG_SCREEN_TIMEOUT)) return@Row
                 val list = Display.TIMEOUTS
@@ -178,11 +256,11 @@ class DisplayScreen : Screen("Display") {
             }),
             Row("Text size", "${(scale * 100).toInt()} %", adjust = { direction ->
                 val at = scales.indexOfFirst { it >= scale - 0.01f }.coerceAtLeast(0)
-                Settings.System.putFloat(resolver, Settings.System.FONT_SCALE, scales[(at + direction).coerceIn(0, scales.lastIndex)])
+                save { Settings.System.putFloat(resolver, Settings.System.FONT_SCALE, scales[(at + direction).coerceIn(0, scales.lastIndex)]) }
             }),
             Row("Stay on while charging", onOff(stayOn), adjust = {
                 // 7: AC, USB and wireless.
-                Settings.Global.putInt(resolver, Settings.Global.STAY_ON_WHILE_PLUGGED_IN, if (stayOn) 0 else 7)
+                save { Settings.Global.putInt(resolver, Settings.Global.STAY_ON_WHILE_PLUGGED_IN, if (stayOn) 0 else 7) }
             }),
         )
     }
@@ -267,6 +345,8 @@ class BatteryScreen : Screen("Battery") {
 // ── Storage ─────────────────────────────────────────────────────────────────────────────────
 
 object Storage {
+    const val FILES = "com.shomer.files"
+
     fun stat(): StatFs? = runCatching { StatFs(Environment.getDataDirectory().path) }.getOrNull()
 
     fun summary(): String {
@@ -286,11 +366,8 @@ class StorageScreen : Screen("Storage") {
             Row("Free", Formatter.formatFileSize(context, free)),
             Row("Apps", "which apps take the space") { open(Screens.APPS) },
             Row("Files", "photos, downloads, documents") {
-                start(
-                    Intent(Intent.ACTION_VIEW)
-                        .setType("vnd.android.document/root")
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
+                val files = context.packageManager.getLaunchIntentForPackage(Storage.FILES)
+                if (files == null) say("that isn't on this phone") else start(files)
             },
         )
     }

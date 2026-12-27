@@ -139,7 +139,7 @@ class SecurityScreen : Screen("Security") {
             add(Row("App permissions", "Apps → an app → Permissions") { open(Screens.APPS) })
             val showPasswords = context.systemInt(Settings.System.TEXT_SHOW_PASSWORD, 1) == 1
             add(Row("Show passwords", if (showPasswords) "each letter briefly as typed" else "never", adjust = {
-                Settings.System.putInt(context.contentResolver, Settings.System.TEXT_SHOW_PASSWORD, if (showPasswords) 0 else 1)
+                save { Settings.System.putInt(context.contentResolver, Settings.System.TEXT_SHOW_PASSWORD, if (showPasswords) 0 else 1) }
             }))
         }
     }
@@ -210,16 +210,17 @@ class AccessibilityScreen : Screen("Accessibility") {
         return listOf(
             Row("Text size", "${(scale * 100).toInt()} % · Display has the same") { open(Screens.DISPLAY) },
             Row("High-contrast text", onOff(highContrast), adjust = {
-                Settings.Secure.putInt(resolver, "high_text_contrast_enabled", if (highContrast) 0 else 1)
+                save { Settings.Secure.putInt(resolver, "high_text_contrast_enabled", if (highContrast) 0 else 1) }
             }),
             Row("Color inversion", onOff(inversion), adjust = {
-                Settings.Secure.putInt(resolver, "accessibility_display_inversion_enabled", if (inversion) 0 else 1)
+                save { Settings.Secure.putInt(resolver, "accessibility_display_inversion_enabled", if (inversion) 0 else 1) }
             }),
             Row("Remove animations", onOff(noAnimations), adjust = {
                 val value = if (noAnimations) 1f else 0f
-                Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, value)
-                Settings.Global.putFloat(resolver, Settings.Global.TRANSITION_ANIMATION_SCALE, value)
-                Settings.Global.putFloat(resolver, Settings.Global.WINDOW_ANIMATION_SCALE, value)
+                save {
+                    listOf(Settings.Global.ANIMATOR_DURATION_SCALE, Settings.Global.TRANSITION_ANIMATION_SCALE, Settings.Global.WINDOW_ANIMATION_SCALE)
+                        .map { Settings.Global.putFloat(resolver, it, value) }.all { it }
+                }
             }),
         ) + services()
     }

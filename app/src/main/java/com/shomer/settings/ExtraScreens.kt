@@ -57,6 +57,8 @@ class KeypadScreen : Screen("Keypad & flip") {
 /** Emergency numbers this network answers, the owner's emergency info, and wireless alerts. */
 object Emergency {
     private val ALERT_PAGES = listOf(
+        // The TCL Flip 2's.
+        ComponentName("com.android.cellbroadcastreceiver", "com.android.cellbroadcastreceiver.FeaturePhoneWEASettings"),
         ComponentName("com.android.cellbroadcastreceiver.module", "com.android.cellbroadcastreceiver.CellBroadcastSettings"),
         ComponentName("com.android.cellbroadcastreceiver", "com.android.cellbroadcastreceiver.CellBroadcastSettings"),
         ComponentName("com.google.android.cellbroadcastreceiver", "com.android.cellbroadcastreceiver.CellBroadcastSettings"),
