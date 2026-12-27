@@ -5,7 +5,10 @@ import android.app.NotificationManager
 import android.app.NotificationManager.Policy
 import android.content.ComponentName
 import android.content.Context
+import android.database.ContentObserver
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.ContactsContract
 import android.provider.Settings
 import java.util.Calendar
@@ -38,13 +41,14 @@ object Dnd {
     const val HIDE_POPUPS = 4 or 8 or 16 or 128
     const val HIDE_ALL = HIDE_POPUPS or 32 or 64 or 256
 
+    const val MODE = "zen_mode"
     const val DURATION = "zen_duration"
     const val ASK = -1
     const val UNTIL_OFF = 0
 
     fun nm(context: Context): NotificationManager? = context.getSystemService(NotificationManager::class.java)
 
-    fun mode(context: Context) = context.globalInt("zen_mode", OFF)
+    fun mode(context: Context) = context.globalInt(MODE, OFF)
 
     fun modeName(mode: Int) = when (mode) {
         PRIORITY -> "priority only"
@@ -265,7 +269,24 @@ object Dnd {
     }.getOrElse { emptyList() }
 }
 
-class DndScreen : Screen("Do not disturb") {
+/** A page that shows Do not disturb: Android takes a change of it a moment after it is asked, so the rows are read again then. */
+abstract class DndStateScreen(title: String) : Screen(title) {
+    private var watch: ContentObserver? = null
+
+    override fun onShow() {
+        if (watch != null) return
+        watch = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) = refresh()
+        }.also { context.contentResolver.registerContentObserver(Settings.Global.getUriFor(Dnd.MODE), false, it) }
+    }
+
+    override fun onHide() {
+        watch?.let { context.contentResolver.unregisterContentObserver(it) }
+        watch = null
+    }
+}
+
+class DndScreen : DndStateScreen("Do not disturb") {
     override fun subtitle() = "silence the phone, with exceptions"
 
     override fun rows(): List<Row> = buildList {

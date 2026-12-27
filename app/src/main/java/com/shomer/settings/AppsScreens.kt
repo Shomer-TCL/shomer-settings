@@ -298,7 +298,7 @@ object Notifications {
     }
 }
 
-class NotificationsScreen : Screen("Notifications") {
+class NotificationsScreen : DndStateScreen("Notifications") {
     override fun rows(): List<Row> {
         val dnd = Notifications.dndOn(context)
         val onLock = context.secureInt("lock_screen_show_notifications", 1) == 1
