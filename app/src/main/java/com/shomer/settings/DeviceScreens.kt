@@ -198,6 +198,24 @@ object PhoneTheme {
     }
 }
 
+/**
+ * Battery saver turns the whole phone dark, and off again the look is what it was: Android does both by itself
+ * and keeps the chosen theme meanwhile, through a restart too. But TCL put a switch before it, this secure setting,
+ * read backwards: only 0 lets Battery saver turn the phone dark, and nothing in the phone sets it. Android
+ * watches it, so setting it once is enough and works at once.
+ */
+object SaverDark {
+    const val KEY = "NightModeOnInPowerSaveSettings"
+
+    fun repair(context: Context) {
+        val resolver = context.contentResolver
+        if (Settings.Secure.getInt(resolver, KEY, 1) == 0) return
+        if (runCatching { Settings.Secure.putInt(resolver, KEY, 0) }.getOrDefault(false) != true) {
+            android.util.Log.w("Settings", "Couldn't let Battery saver turn the phone dark")
+        }
+    }
+}
+
 // ── Battery ─────────────────────────────────────────────────────────────────────────────────
 
 /**

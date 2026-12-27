@@ -63,4 +63,14 @@ class NightLightTest {
         assertTrue(AutoRotate.set(context, true))
         assertTrue(AutoRotate.on(context))
     }
+
+    @Test
+    fun `Battery saver may turn the phone dark once Settings has started`() {
+        val resolver = context.contentResolver
+        // SettingsApp.onCreate has run for this test already.
+        assertEquals(0, Settings.Secure.getInt(resolver, SaverDark.KEY, 1))
+        Settings.Secure.putInt(resolver, SaverDark.KEY, 1)
+        SaverDark.repair(context)
+        assertEquals(0, Settings.Secure.getInt(resolver, SaverDark.KEY, 1))
+    }
 }

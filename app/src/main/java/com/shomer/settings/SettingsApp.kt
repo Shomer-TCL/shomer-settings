@@ -56,10 +56,14 @@ class SettingsApp : Application() {
         OwnPermissions.grant(this)
         Dnd.repair(this)
         BatteryPercent.repair(this)
+        SaverDark.repair(this)
     }
 }
 
-/** Settings was updated: starting for this runs [SettingsApp.onCreate], so what it puts right doesn't wait until Settings is opened. */
+/**
+ * Settings was updated, or the phone started (a new phone or image has no update): starting for this runs
+ * [SettingsApp.onCreate], so what it puts right doesn't wait until Settings is opened.
+ */
 class UpdatedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) = Unit
 }
