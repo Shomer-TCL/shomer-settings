@@ -172,6 +172,12 @@ open class ScreenActivity : Activity(), ScreenHost {
         // Dark icons in the status bar over the light page.
         val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
         window.insetsController?.setSystemBarsAppearance(if (Look.dark) 0 else light, light)
+        // The light style sets the older flag for the same thing as well, and either one is enough
+        // to turn the icons dark. So both are set, or both are taken away.
+        @Suppress("DEPRECATION")
+        val old = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = window.decorView.systemUiVisibility.let { if (Look.dark) it and old.inv() else it or old }
         root.setBackgroundColor(Look.BG)
         Look.text(title, 15f, Look.TX, 600)
         Look.text(subtitle, 10.5f, Look.DIM)
