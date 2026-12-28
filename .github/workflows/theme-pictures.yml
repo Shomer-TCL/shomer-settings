@@ -9,12 +9,19 @@ on:
         type: choice
         options: [theme, saver, rows, wallpapers]
         default: theme
+      reuse_wallpapers_run:
+        description: 'Native-only retry of the exact failed wallpaper run 52392720798 (no APK build)'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build:
+    if: ${{ !inputs.reuse_wallpapers_run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -127,6 +134,8 @@ jobs:
           if [ "$MODE" = wallpapers ]; then
             test -f gallery/app/build/outputs/apk/debug/app-debug.apk
             cp --parents gallery/app/build/outputs/apk/debug/app-debug.apk theme-inputs/
+            # upload-artifact excludes hidden paths; use an explicit nonhidden file.
+            cp gallery/.github/theme/fixtures.py theme-inputs/gallery-fixtures.py
             git -C gallery rev-parse HEAD > theme-inputs/gallery.sha
           fi
           printf '%s\n' "$GITHUB_SHA" > theme-inputs/candidate.sha
@@ -143,8 +152,38 @@ jobs:
           overwrite: true
           retention-days: 7
 
+  verify:
+    if: ${{ inputs.reuse_wallpapers_run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact original wallpaper build and failed native job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRIOR: ${{ inputs.reuse_wallpapers_run }}
+          MODE: ${{ inputs.what }}
+        run: |
+          set -euo pipefail
+          test "$PRIOR" = 52392720798
+          test "$MODE" = wallpapers
+          base=fa67d291b63203708d8d9bff33b0841a06e276c9
+          git merge-base --is-ancestor "$base" "$GITHUB_SHA"
+          test "$(git diff --name-only "$base" "$GITHUB_SHA")" = .github/workflows/theme-pictures.yml
+          prior=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRIOR")
+          jq -e --arg base "$base" '.head_sha==$base and .run_attempt==1 and .event=="workflow_dispatch" and .path==".github/workflows/theme-pictures.yml" and .status=="completed" and .conclusion=="failure"' <<< "$prior" >/dev/null
+          jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRIOR/jobs?filter=latest&per_page=100")
+          jq -e '[.jobs[]|[.id,.name,.status,.conclusion]]|sort == ([[162061093344,"build","completed","success"],[162063056114,"pictures","completed","failure"]]|sort)' <<< "$jobs" >/dev/null
+          listed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRIOR/artifacts?name=theme-inputs-52392720798")
+          jq -e --arg base "$base" '[.artifacts[]|[.id,.name,.expired,.digest,.workflow_run.id,.workflow_run.head_sha]] == [[18089814638,"theme-inputs-52392720798",false,"sha256:e34d060ad33b5281066d82c6af164f80f1c08d2f0e7c60d735a4af335f345592",52392720798,$base]]' <<< "$listed" >/dev/null
+          echo 'Verified original successful Settings and Gallery build; no Gradle invocation needed.'
+
   pictures:
-    needs: build
+    needs: [build, verify]
+    if: ${{ always() && ((!inputs.reuse_wallpapers_run && needs.build.result == 'success') || (inputs.reuse_wallpapers_run == '52392720798' && needs.verify.result == 'success')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     steps:
@@ -165,22 +204,47 @@ jobs:
       - name: Install pinned Android build tools
         run: sdkmanager "platforms;android-34" "build-tools;35.0.0"
       - name: Download the already-built screenshot fixtures
+        if: ${{ !inputs.reuse_wallpapers_run }}
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: theme-inputs-${{ github.run_id }}
           path: theme-inputs/
+      - name: Download the exact original verified wallpaper fixture bundle
+        if: inputs.reuse_wallpapers_run == '52392720798'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: theme-inputs-52392720798
+          run-id: 52392720798
+          github-token: ${{ github.token }}
+          path: theme-inputs/
       - name: Verify candidate, mode and all fixture hashes
         env:
           MODE: ${{ inputs.what }}
+          REUSE: ${{ inputs.reuse_wallpapers_run }}
         run: |
-          test "$(cat theme-inputs/candidate.sha)" = "$GITHUB_SHA"
-          test "$(cat theme-inputs/run.id)" = "$GITHUB_RUN_ID"
+          expected_sha="$GITHUB_SHA"
+          expected_run="$GITHUB_RUN_ID"
+          if [ "$REUSE" = 52392720798 ]; then
+            expected_sha=fa67d291b63203708d8d9bff33b0841a06e276c9
+            expected_run=52392720798
+          fi
+          test "$(cat theme-inputs/candidate.sha)" = "$expected_sha"
+          test "$(cat theme-inputs/run.id)" = "$expected_run"
           test "$(cat theme-inputs/mode.txt)" = "$MODE"
           (cd theme-inputs && sha256sum --check --strict SHA256SUMS)
           cp theme-inputs/platform-signed.apk .
           if [ "$MODE" = wallpapers ]; then
             cp -a theme-inputs/gallery .
             cat theme-inputs/gallery.sha
+            mkdir -p gallery/.github/theme
+            if [ "$REUSE" = 52392720798 ]; then
+              # Exact source of the old fixture APK; its one missing host fixture is pinned by SHA256.
+              test "$(cat theme-inputs/gallery.sha)" = 549ec2882ef51651d00442809f3468b79dc9039f
+              curl --fail --location --retry 3 -o gallery/.github/theme/fixtures.py https://raw.githubusercontent.com/Shomer-TCL/G9/549ec2882ef51651d00442809f3468b79dc9039f/.github/theme/fixtures.py
+              printf '%s  %s\n' '59f49e20e471f744bd6004115d4fe07aec573e0f2a786e4b7e1ef57ada1519a8' gallery/.github/theme/fixtures.py | sha256sum --check
+            else
+              cp theme-inputs/gallery-fixtures.py gallery/.github/theme/fixtures.py
+            fi
           fi
       - name: Install host wallpaper fixture tools
         if: inputs.what == 'wallpapers'
