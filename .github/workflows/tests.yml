@@ -4,14 +4,39 @@ on:
   workflow_dispatch:
     inputs:
       part:
-        description: 'all; lock: the PIN, updated over the version in the ROM; owner: the PIN with the Store as device owner; half: a removal that stops halfway'
+        description: 'all (four fresh groups); lock; owner; half; joint: reuse successful full primary debug APKs'
         default: all
+      settings_run:
+        description: "Joint: exact Settings primary workflow run ID"
+        required: false
+      settings_sha:
+        description: "Joint: exact full Settings candidate commit SHA (must equal dispatch SHA)"
+        required: false
+      settings_artifact:
+        description: "Joint: Settings primary debug artifact ID"
+        required: false
+      settings_digest:
+        description: "Joint: Settings artifact ZIP SHA256 (64 hex digits)"
+        required: false
+      launcher_run:
+        description: "Joint: exact Launcher primary workflow run ID"
+        required: false
+      launcher_sha:
+        description: "Joint: exact full Launcher candidate commit SHA"
+        required: false
+      launcher_artifact:
+        description: "Joint: Launcher primary debug artifact ID"
+        required: false
+      launcher_digest:
+        description: "Joint: Launcher artifact ZIP SHA256 (64 hex digits)"
+        required: false
   # Run the newly installed test pipeline once, without building on unrelated main commits.
   push:
     branches: [main]
     paths:
       - .github/workflows/tests.yml
       - .github/scripts/settings-e2e.py
+      - .github/scripts/wallpaper-*.py
   pull_request:
     branches: [main]
     paths:
@@ -23,14 +48,16 @@ on:
       - gradlew
       - .github/workflows/tests.yml
       - .github/scripts/settings-e2e.py
+      - .github/scripts/wallpaper-*.py
 
 permissions:
   contents: read
 
 jobs:
-  android-tests:
+  build:
+    if: github.event_name != 'workflow_dispatch' || inputs.part != 'joint'
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 45
     steps:
       - name: Put Android SDK command-line tools on PATH
         # ubuntu-24.04 runner images no longer put sdkmanager/avdmanager on PATH.
@@ -46,6 +73,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Validate requested test group
+        env:
+          PART: ${{ inputs.part || 'all' }}
+        run: |
+          case "$PART" in all|lock|owner|half) ;; *) echo "Unknown test part"; exit 1;; esac
+          python3 -m py_compile .github/scripts/settings-e2e.py .github/scripts/wallpaper-qa-artifacts.py .github/scripts/wallpaper-joint-e2e.py
+          python3 .github/scripts/wallpaper-qa-artifacts-test.py
       - name: Install pinned Android build tools
         run: sdkmanager "platforms;android-34" "build-tools;35.0.0"
       - name: Restore Gradle and pinned Maven dependency caches
@@ -56,13 +90,37 @@ jobs:
             ~/.gradle/caches/modules-2/files-2.1
             ~/.gradle/caches/modules-2/metadata-*
             ~/.m2/repository/org/robolectric/android-all-instrumented
-          key: shomer-deps-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-gradle8.14.5-agp8.13.0-tests-android-tests-${{ hashFiles('**/*.gradle.kts', '**/*.gradle', '**/gradle.properties', '**/*.versions.toml', '**/gradle.lockfile', 'gradle/**', '.github/upstream-commit', 'patches/**', '.github/workflows/tests.yml') }}
+          key: shomer-deps-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-gradle8.14.5-agp8.13.0-tests-android-tests-${{ hashFiles('**/*.gradle.kts', '**/*.gradle', '**/gradle.properties', '**/*.versions.toml', '**/gradle.lockfile', 'gradle/**', '.github/upstream-commit', 'patches/**') }}
           restore-keys: |
             shomer-deps-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-gradle8.14.5-agp8.13.0-tests-android-tests-
+            shomer-deps-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-gradle8.14.5-agp8.13.0-
+      - name: Restore checksum-pinned Gradle distribution
+        id: gradle_distribution
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ runner.temp }}/gradle-8.14.5-bin.zip
+          key: gradle-distribution-v1-${{ runner.os }}-${{ runner.arch }}-6f74b601422d6d6fc4e1f9a1ab6522f642c2fdcbc15ae33ebd30ba3d7198e854
+      - name: Verify and unpack the exact Gradle wrapper distribution
+        shell: bash
+        run: |
+          test "$(sed -n 's/^distributionSha256Sum=//p' gradle/wrapper/gradle-wrapper.properties)" = "6f74b601422d6d6fc4e1f9a1ab6522f642c2fdcbc15ae33ebd30ba3d7198e854"
+          test "$(grep -c 'gradle-8.14.5-bin.zip$' gradle/wrapper/gradle-wrapper.properties)" = 1
+          if ! printf '%s  %s\n' '6f74b601422d6d6fc4e1f9a1ab6522f642c2fdcbc15ae33ebd30ba3d7198e854' "$RUNNER_TEMP/gradle-8.14.5-bin.zip" | sha256sum --check --status; then
+            curl --fail --location --retry 3 --output "$RUNNER_TEMP/gradle-8.14.5-bin.zip" https://services.gradle.org/distributions/gradle-8.14.5-bin.zip
+          fi
+          printf '%s  %s\n' '6f74b601422d6d6fc4e1f9a1ab6522f642c2fdcbc15ae33ebd30ba3d7198e854' "$RUNNER_TEMP/gradle-8.14.5-bin.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/gradle-8.14.5-bin.zip" -d "$RUNNER_TEMP"
+          printf 'GRADLEW=%s\n' "$RUNNER_TEMP/gradle-8.14.5/bin/gradle" >> "$GITHUB_ENV"
       - name: Build a debug APK and run JVM tests
         run: bash .github/scripts/gradle-retry.sh --no-daemon :app:testDebugUnitTest :core:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Save checksum-verified Gradle distribution
+        if: (github.ref == 'refs/heads/main' && github.event_name != 'pull_request' || github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/shulem-')) && steps.gradle_distribution.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ runner.temp }}/gradle-8.14.5-bin.zip
+          key: ${{ steps.gradle_distribution.outputs.cache-primary-key }}
       - name: Save dependency cache from trusted successful build
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.shomer_dependencies.outputs.cache-hit != 'true'
+        if: (github.ref == 'refs/heads/main' && github.event_name != 'pull_request' || github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/shulem-')) && steps.shomer_dependencies.outputs.cache-hit != 'true'
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: |
@@ -87,6 +145,63 @@ jobs:
           jar="$ANDROID_HOME/platforms/android-34/android.jar"
           javac -nowarn -source 8 -target 8 -cp "$jar" -d "$RUNNER_TEMP/agent" .github/scripts/Agent.java .github/scripts/LockCall.java
           "$ANDROID_HOME/build-tools/35.0.0/d8" --min-api 30 --lib "$jar" --output agent.jar $(find "$RUNNER_TEMP/agent" -name '*.class')
+      - name: Package exact shared test fixtures
+        shell: bash
+        run: |
+          mkdir qa-shared
+          cp --parents app/build/outputs/apk/debug/*.apk app/build/outputs/apk/androidTest/debug/*.apk platform-signed.apk old-platform-signed.apk agent.jar qa-shared/
+          printf '%s\n' "$GITHUB_SHA" > qa-shared/candidate.sha
+          printf '%s\n' "$GITHUB_RUN_ID" > qa-shared/run.id
+          (cd qa-shared && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Upload the single build's APKs and fixtures
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: shared-android-qa-${{ github.run_id }}
+          path: qa-shared/
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  device:
+    if: github.event_name != 'workflow_dispatch' || inputs.part != 'joint'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(inputs.part == 'lock' && '["lock"]' || inputs.part == 'owner' && '["owner"]' || inputs.part == 'half' && '["half"]' || '["all","lock","owner","half"]') }}
+    steps:
+      - name: Put Android SDK command-line tools on PATH
+        # ubuntu-24.04 runner images no longer put sdkmanager/avdmanager on PATH.
+        run: |
+          for d in "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator"; do
+            printf '%s\n' "$d" >> "$GITHUB_PATH"
+          done
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install exact build tools for emulator fixtures
+        run: sdkmanager "platforms;android-34" "build-tools;35.0.0"
+      - name: Download the single build's exact APKs and fixtures
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: shared-android-qa-${{ github.run_id }}
+          path: qa-shared/
+      - name: Verify candidate and fixture SHA-256 before use
+        shell: bash
+        run: |
+          test "$(cat qa-shared/candidate.sha)" = "$GITHUB_SHA"
+          test "$(cat qa-shared/run.id)" = "$GITHUB_RUN_ID"
+          (cd qa-shared && sha256sum --check --strict SHA256SUMS)
+          cp -a qa-shared/app/. app/
+          cp qa-shared/{platform-signed.apk,old-platform-signed.apk,agent.jar} .
       - name: Enable Android emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -99,7 +214,7 @@ jobs:
       - name: Install and test the app on Android 11
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
-          PART: ${{ inputs.part || 'all' }}
+          PART: ${{ matrix.group }}
         with:
           api-level: 30
           target: default
@@ -111,5 +226,137 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: screenshots
+          name: screenshots-${{ matrix.group }}-${{ github.run_attempt }}
           path: shots
+
+  android-tests:
+    needs: [build, device]
+    if: always() && (github.event_name != 'workflow_dispatch' || inputs.part != 'joint')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Require the shared JVM build and every selected emulator group
+        env:
+          BUILD: ${{ needs.build.result }}
+          DEVICE: ${{ needs.device.result }}
+        run: test "$BUILD" = success && test "$DEVICE" = success
+      - name: Download the single build's exact APKs and fixtures
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: shared-android-qa-${{ github.run_id }}
+          path: qa-shared/
+      - name: Verify candidate and fixture SHA-256 before use
+        shell: bash
+        run: |
+          test "$(cat qa-shared/candidate.sha)" = "$GITHUB_SHA"
+          test "$(cat qa-shared/run.id)" = "$GITHUB_RUN_ID"
+          (cd qa-shared && sha256sum --check --strict SHA256SUMS)
+      - name: Preserve exact debug APK for separate wallpaper integration QA
+        if: github.event_name == 'workflow_dispatch' && inputs.part == 'all'
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, shutil
+          source = list(pathlib.Path("qa-shared/app/build/outputs/apk/debug").glob("*.apk"))
+          assert len(source) == 1, source
+          out = pathlib.Path("wallpaper-qa")
+          out.mkdir(exist_ok=False)
+          apk = out / "settings-debug.apk"
+          shutil.copyfile(source[0], apk)
+          data = apk.read_bytes()
+          proof = {"repo": os.environ["GITHUB_REPOSITORY"], "head_sha": os.environ["GITHUB_SHA"],
+                   "run_id": int(os.environ["GITHUB_RUN_ID"]), "run_attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
+                   "apk": apk.name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+          (out / "provenance.json").write_text(json.dumps(proof, sort_keys=True) + "\n")
+          print(json.dumps(proof, sort_keys=True))
+          PY
+      - name: Upload verified primary APK fixture
+        if: github.event_name == 'workflow_dispatch' && inputs.part == 'all'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: wallpaper-settings-qa-${{ github.run_id }}-${{ github.run_attempt }}
+          path: wallpaper-qa/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  wallpaper-joint:
+    if: github.event_name == 'workflow_dispatch' && inputs.part == 'joint'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Put Android SDK command-line tools on PATH
+        run: |
+          for d in "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator"; do
+            printf '%s\n' "$d" >> "$GITHUB_PATH"
+          done
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+      - name: Fetch and verify exact successful primary APK artifacts (no rebuild)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SETTINGS_RUN: ${{ inputs.settings_run }}
+          SETTINGS_SHA: ${{ inputs.settings_sha }}
+          SETTINGS_ARTIFACT: ${{ inputs.settings_artifact }}
+          SETTINGS_DIGEST: ${{ inputs.settings_digest }}
+          LAUNCHER_RUN: ${{ inputs.launcher_run }}
+          LAUNCHER_SHA: ${{ inputs.launcher_sha }}
+          LAUNCHER_ARTIFACT: ${{ inputs.launcher_artifact }}
+          LAUNCHER_DIGEST: ${{ inputs.launcher_digest }}
+        run: |
+          python3 -m py_compile .github/scripts/wallpaper-qa-artifacts.py .github/scripts/wallpaper-joint-e2e.py
+          python3 -B .github/scripts/wallpaper-qa-artifacts-test.py
+          python3 .github/scripts/wallpaper-qa-artifacts.py
+      - name: Sign copies solely with public Android 11 emulator key
+        run: |
+          sdkmanager "build-tools;35.0.0"
+          keys=https://android.googlesource.com/platform/build/+/refs/tags/android-11.0.0_r40/target/product/security
+          for f in platform.pk8 platform.x509.pem; do
+            curl -fsS --retry 6 --retry-all-errors "$keys/$f?format=TEXT" | base64 -d > "$RUNNER_TEMP/$f"
+          done
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          for role in settings launcher; do
+            "$signer" verify "wallpaper-joint-input/$role-debug.apk"
+            "$signer" sign --key "$RUNNER_TEMP/platform.pk8" --cert "$RUNNER_TEMP/platform.x509.pem"               --out "wallpaper-joint-input/$role-platform.apk" "wallpaper-joint-input/$role-debug.apk"
+            "$signer" verify --print-certs "wallpaper-joint-input/$role-platform.apk" | tee "wallpaper-joint-input/$role-cert.txt"
+          done
+          a=$(sed -n 's/.*certificate SHA-256 digest: //p' wallpaper-joint-input/settings-cert.txt)
+          b=$(sed -n 's/.*certificate SHA-256 digest: //p' wallpaper-joint-input/launcher-cert.txt)
+          test -n "$a" && test "$a" = "$b"
+          # Confirm that original Settings debug APK really has a different signer for the fallback trial.
+          c=$("$signer" verify --print-certs wallpaper-joint-input/settings-debug.apk | sed -n 's/.*certificate SHA-256 digest: //p')
+          test -n "$c" && test "$c" != "$a"
+      - name: Enable Android emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Free runner disk
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL"; df -h /
+      - name: Native joint wallpaper and Home settings QA
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: python3 .github/scripts/wallpaper-joint-e2e.py
+      - name: Keep joint QA evidence (not APKs or credentials)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: wallpaper-joint-proof
+          path: |
+            wallpaper-joint-input/proof.json
+            wallpaper-joint-input/*-cert.txt
+            wallpaper-joint-shots/
+          if-no-files-found: ignore

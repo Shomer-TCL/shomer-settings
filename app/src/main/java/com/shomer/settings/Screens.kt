@@ -20,6 +20,7 @@ object Screens {
     const val DISPLAY = "display"
     const val NIGHT_LIGHT = "night_light"
     const val WALLPAPERS = "wallpapers"
+    const val HOME_SETTINGS = "home_settings"
     const val BATTERY = "battery"
     const val STORAGE = "storage"
     const val SECURITY = "security"
@@ -51,7 +52,7 @@ object Screens {
     val ALL = listOf(MAIN, NETWORK, WIFI, MOBILE, BLUETOOTH, APPS, APP, NOTIFICATIONS, SOUND, SOUND_LIST, DISPLAY, NIGHT_LIGHT,
         BATTERY, STORAGE, SECURITY, LOCATION, ACCESSIBILITY, SYSTEM, LANGUAGES, KEYBOARD, LAYOUTS, DATE_TIME, ZONES,
         RESET, ABOUT, HOTSPOT, HOTSPOT_QR, DATA_USAGE, SIMS, DND, DND_RULE, DND_STARRED, CALLS, KEYPAD, EMERGENCY, SEARCH,
-        CAR_APPS, FAVORITES, WALLPAPERS)
+        CAR_APPS, FAVORITES, WALLPAPERS, HOME_SETTINGS)
 
     fun create(name: String, arg: String?): Screen = when (name) {
         NETWORK -> NetworkScreen()
@@ -67,6 +68,7 @@ object Screens {
         DISPLAY -> DisplayScreen()
         NIGHT_LIGHT -> NightLightScreen()
         WALLPAPERS -> WallpapersScreen(arg)
+        HOME_SETTINGS -> HomeSettingsScreen(arg)
         BATTERY -> BatteryScreen()
         STORAGE -> StorageScreen()
         SECURITY -> SecurityScreen()
@@ -131,6 +133,7 @@ object Screens {
         "android.settings.DARK_THEME_SETTINGS" to DISPLAY,
         "android.settings.NIGHT_DISPLAY_SETTINGS" to NIGHT_LIGHT,
         Wallpapers.ACTION to WALLPAPERS,
+        HomeSettingsLink.ACTION to HOME_SETTINGS,
         Settings.ACTION_BATTERY_SAVER_SETTINGS to BATTERY,
         Intent.ACTION_POWER_USAGE_SUMMARY to BATTERY,
         Settings.ACTION_INTERNAL_STORAGE_SETTINGS to STORAGE,

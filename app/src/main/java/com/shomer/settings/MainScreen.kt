@@ -30,6 +30,7 @@ class MainScreen : Screen("Settings") {
             Row("Sound & vibration", Sound.summary(context)) { open(Screens.SOUND) },
             Row("Keypad & flip", "key sounds, power key, the flip") { open(Screens.KEYPAD) },
             Row("Display", Display.summary(context)) { open(Screens.DISPLAY) },
+            Row("Home settings", "clock, apps, theme and wallpaper") { open(Screens.HOME_SETTINGS) },
             Row("Battery", battery?.let { "$it %" }.orEmpty()) { open(Screens.BATTERY) },
             Row("Storage", Storage.summary()) { open(Screens.STORAGE) },
             Row("Security", if (locked) "screen lock: PIN" else "screen lock: none") { open(Screens.SECURITY) },

@@ -42,13 +42,37 @@ jobs:
             ~/.gradle/caches/modules-2/files-2.1
             ~/.gradle/caches/modules-2/metadata-*
             ~/.m2/repository/org/robolectric/android-all-instrumented
-          key: shomer-deps-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-gradle8.14.5-agp8.13.0-theme-pictures-pictures-${{ hashFiles('**/*.gradle.kts', '**/*.gradle', '**/gradle.properties', '**/*.versions.toml', '**/gradle.lockfile', 'gradle/**', '.github/upstream-commit', 'patches/**', '.github/workflows/theme-pictures.yml') }}
+          key: shomer-deps-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-gradle8.14.5-agp8.13.0-theme-pictures-pictures-${{ hashFiles('**/*.gradle.kts', '**/*.gradle', '**/gradle.properties', '**/*.versions.toml', '**/gradle.lockfile', 'gradle/**', '.github/upstream-commit', 'patches/**') }}
           restore-keys: |
             shomer-deps-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-gradle8.14.5-agp8.13.0-theme-pictures-pictures-
+            shomer-deps-v1-${{ runner.os }}-${{ runner.arch }}-jdk17-gradle8.14.5-agp8.13.0-
+      - name: Restore checksum-pinned Gradle distribution
+        id: gradle_distribution
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ runner.temp }}/gradle-8.14.5-bin.zip
+          key: gradle-distribution-v1-${{ runner.os }}-${{ runner.arch }}-6f74b601422d6d6fc4e1f9a1ab6522f642c2fdcbc15ae33ebd30ba3d7198e854
+      - name: Verify and unpack the exact Gradle wrapper distribution
+        shell: bash
+        run: |
+          test "$(sed -n 's/^distributionSha256Sum=//p' gradle/wrapper/gradle-wrapper.properties)" = "6f74b601422d6d6fc4e1f9a1ab6522f642c2fdcbc15ae33ebd30ba3d7198e854"
+          test "$(grep -c 'gradle-8.14.5-bin.zip$' gradle/wrapper/gradle-wrapper.properties)" = 1
+          if ! printf '%s  %s\n' '6f74b601422d6d6fc4e1f9a1ab6522f642c2fdcbc15ae33ebd30ba3d7198e854' "$RUNNER_TEMP/gradle-8.14.5-bin.zip" | sha256sum --check --status; then
+            curl --fail --location --retry 3 --output "$RUNNER_TEMP/gradle-8.14.5-bin.zip" https://services.gradle.org/distributions/gradle-8.14.5-bin.zip
+          fi
+          printf '%s  %s\n' '6f74b601422d6d6fc4e1f9a1ab6522f642c2fdcbc15ae33ebd30ba3d7198e854' "$RUNNER_TEMP/gradle-8.14.5-bin.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/gradle-8.14.5-bin.zip" -d "$RUNNER_TEMP"
+          printf 'GRADLEW=%s\n' "$RUNNER_TEMP/gradle-8.14.5/bin/gradle" >> "$GITHUB_ENV"
       - name: Build a debug APK
         run: bash .github/scripts/gradle-retry.sh --no-daemon ${{ (inputs.what == 'saver' || inputs.what == 'rows') && ':app:testDebugUnitTest' || '' }} :app:assembleDebug
+      - name: Save checksum-verified Gradle distribution
+        if: (github.ref == 'refs/heads/main' && github.event_name != 'pull_request' || github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/shulem-')) && steps.gradle_distribution.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ runner.temp }}/gradle-8.14.5-bin.zip
+          key: ${{ steps.gradle_distribution.outputs.cache-primary-key }}
       - name: Save dependency cache from trusted successful build
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.shomer_dependencies.outputs.cache-hit != 'true'
+        if: (github.ref == 'refs/heads/main' && github.event_name != 'pull_request' || github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/shulem-')) && steps.shomer_dependencies.outputs.cache-hit != 'true'
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: |

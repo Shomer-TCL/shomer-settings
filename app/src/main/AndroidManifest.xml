@@ -15,6 +15,8 @@
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
     <!-- The lock screen's and the outer screen's picture. -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <uses-permission android:name="com.shomer.launcher.permission.HOME_SETTINGS" />
+    <permission android:name="com.shomer.settings.permission.WALLPAPER_V2" android:protectionLevel="signature" />
     <uses-permission android:name="android.permission.CHANGE_CONFIGURATION" />
     <uses-permission android:name="android.permission.SET_TIME" />
     <uses-permission android:name="android.permission.SET_TIME_ZONE" />
@@ -78,6 +80,8 @@
 
     <queries>
         <package android:name="com.shomer.gallery" />
+        <package android:name="com.shomer.launcher" />
+        <package android:name="com.android.systemui" />
         <package android:name="com.shomer.phone" />
         <package android:name="com.shomer.aare" />
     </queries>
@@ -162,6 +166,10 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="package" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="com.shomer.settings.HOME_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
             <!-- Shomer Gallery's "Set as wallpaper" (WallpapersScreen): only opens the page, which asks. -->
             <intent-filter>
                 <action android:name="com.shomer.settings.SET_WALLPAPER" />
@@ -177,6 +185,8 @@
             android:exported="false"
             android:windowSoftInputMode="stateAlwaysHidden"
             android:configChanges="keyboardHidden|orientation|screenSize|uiMode" />
+
+        <provider android:name=".WallpaperV2Provider" android:authorities="com.shomer.settings.wallpaper.v2" android:exported="true" android:directBootAware="true" android:readPermission="com.shomer.settings.permission.WALLPAPER_V2" android:writePermission="com.shomer.settings.permission.WALLPAPER_V2" android:grantUriPermissions="false" />
 
         <!-- Runs once after an update and once after each start of the phone (UpdatedReceiver). -->
         <receiver

@@ -198,6 +198,7 @@ open class ScreenActivity : Activity(), ScreenHost {
         Look.use(newConfig)
         if (drawnDark == null) return
         if (drawnDark != Look.dark) recolor()
+        (screen as? WallpapersScreen)?.themeChanged()
         refresh()
     }
 
