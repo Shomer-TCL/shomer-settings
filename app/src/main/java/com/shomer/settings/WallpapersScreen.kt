@@ -257,6 +257,9 @@ class WallpapersScreen(private val photo: String?) : Screen("Wallpapers") {
     private var reading = false
     private var readAgain = false
     private var pendingDelivery: (() -> Unit)? = null
+    private var brightnessCheck = "OK to check"
+    private var brightnessCheckBusy = false
+    private var brightnessCheckEpoch = 0
 
     override fun hint() = "←→ change · ok open · ‹ back"
     override fun rows(): List<Row> {
@@ -269,7 +272,32 @@ class WallpapersScreen(private val photo: String?) : Screen("Wallpapers") {
                 if (!locked(UserManager.DISALLOW_CONFIG_BRIGHTNESS)) save { Wallpapers.stepBrightness(context,direction) }
             }),
             entry(WallpaperChoices.Place.HOME),
-            Row("All three screens", "Use one photo or color on Home, lock and outer") { ask(WallpaperChoices.Place.values().toSet()) })
+            Row("All three screens", "Use one photo or color on Home, lock and outer") { ask(WallpaperChoices.Place.values().toSet()) },
+            Row("Outer brightness check", brightnessCheck, key = "brightness-check") { checkOuterBrightness() })
+    }
+    /** Local diagnostic only; not a new setting and never changes either light. */
+    private fun checkOuterBrightness() {
+        if (!visible || brightnessCheckBusy) return
+        brightnessCheckBusy=true
+        val owner=++brightnessCheckEpoch
+        val app=context.applicationContext
+        brightnessCheck="Checking…"
+        refresh()
+        WORK.execute {
+            val result=runCatching {
+                val inner=Settings.System.getInt(app.contentResolver,Settings.System.SCREEN_BRIGHTNESS,-1)
+                val innerText=if(inner in 1..255) "${inner*100/255}%" else "?"
+                val outerText="${Wallpapers.brightness(app)}%"
+                "Inner $innerText · Outer $outerText · ${CoverBrightnessCheck.check()}"
+            }.getOrDefault("Check unavailable")
+            main.post {
+                if(owner!=brightnessCheckEpoch || !visible) return@post
+                brightnessCheckBusy=false
+                brightnessCheck=result
+                refresh()
+                if (rows().getOrNull(host.selected)?.key == "brightness-check") say(result)
+            }
+        }
     }
     fun themeChanged() = reloadPictures()
     private fun reloadPictures() {
@@ -304,6 +332,7 @@ class WallpapersScreen(private val photo: String?) : Screen("Wallpapers") {
     }
     override fun onHide() {
         visible=false; generation++; busy=false; pendingDelivery=null
+        brightnessCheckEpoch++; brightnessCheckBusy=false; brightnessCheck="OK to check"
         watching?.let { context.contentResolver.unregisterContentObserver(it) }; watching=null
     }
     private fun targets(): List<Pair<String,Set<WallpaperChoices.Place>>> = WallpaperChoices.Place.values().map { it.label to setOf(it) } + ("All three screens" to WallpaperChoices.Place.values().toSet())

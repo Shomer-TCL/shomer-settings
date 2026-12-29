@@ -530,6 +530,96 @@ def into_the_system(apk, reader=False):
     may("ACCESS_KEYGUARD_SECURE_STORAGE")
 
 
+def outer_brightness_check():
+    """No-ADB diagnostic: D-pad UI reads preferences and hardware support, never writes them.
+
+    This runs on the one-panel Android 11 emulator, after the exact platform-signed APK
+    is installed as the ROM's privileged Settings. It proves rendering, results and
+    lifecycle, not physical Flip 2 brightness or vendor support.
+    """
+    assert adb("shell", "getprop", "ro.kernel.qemu") == "1"
+    adb("shell", "wm", "size", "240x320")
+    adb("shell", "wm", "density", "120")
+    watched = (
+        ("system", "screen_brightness_mode"), ("system", "screen_brightness"),
+        ("system", "screen_brightness_float"), ("secure", "shomer_outer_brightness"),
+    )
+
+    def stored():
+        return {key: adb("shell", "settings", "get", *key) for key in watched}
+
+    def fresh_row():
+        wait_for_labels("Wallpapers")
+        for _ in range(5):  # six rows, diagnostic appended after the five original rows
+            key("DPAD_DOWN")
+        wait_for_labels("Outer brightness check", "OK to check")
+
+    def return_and_reopen():
+        # No force-stop: the previous Page's lifecycle must reject old async delivery.
+        wait_for_labels("Display", "Wallpapers")
+        key("DPAD_CENTER")
+        fresh_row()
+
+    def wait_for_result(expected):
+        seen = set()
+        for _ in range(6):
+            seen = labels()
+            if "Outer brightness check" in seen and expected.intersection(seen):
+                return
+            time.sleep(0.7)
+        raise AssertionError(f"diagnostic did not show a readable, valid result: {seen!r}")
+
+    saved = stored()
+    try:
+        # Distinct known preferences in this disposable emulator. Wait for Android's
+        # own Int/Float brightness synchronizer before capturing the immutable baseline.
+        adb("shell", "settings", "put", "system", "screen_brightness_mode", "0")
+        adb("shell", "settings", "put", "system", "screen_brightness", "102")
+        adb("shell", "settings", "put", "secure", "shomer_outer_brightness", "70")
+        time.sleep(3)
+        baseline = stored()
+        assert baseline[("system", "screen_brightness")] == "102", baseline
+        assert baseline[("secure", "shomer_outer_brightness")] == "70", baseline
+        time.sleep(1)
+        assert stored() == baseline, "fixture preferences had not settled"
+        expected = {
+            "Inner 40% · Outer 70% · Panel not confirmed",
+            "Inner 40% · Outer 70% · Check unavailable",
+        }
+        open_page("android.settings.DISPLAY_SETTINGS")
+        wait_for_labels("Display", "Brightness")
+        # AOSP emulator may expose Adaptive brightness; this adds only one row.
+        for _ in range(5 if "Adaptive brightness" in labels() else 4):
+            key("DPAD_DOWN")
+        wait_for_labels("Wallpapers")
+        key("DPAD_CENTER")
+        fresh_row()
+        key("DPAD_CENTER")
+        wait_for_result(expected)
+        assert stored() == baseline, "the diagnostic changed a saved preference"
+
+        # Start a new check and leave immediately on the same input command,
+        # without killing Settings or waiting for the worker result.
+        adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER", "KEYCODE_BACK")
+        return_and_reopen()
+        time.sleep(2)
+        seen = labels()
+        assert "OK to check" in seen and not expected.intersection(seen), seen
+        assert not any("Inner 40% · Outer 70%" in t for t in seen), seen
+        assert stored() == baseline, "leaving/reopening changed a saved preference"
+        key("DPAD_CENTER")
+        wait_for_result(expected)
+        assert stored() == baseline, "the fresh check changed a saved preference"
+        key("BACK")
+        print("Outer brightness check: keypad-readable status, independent stored preferences unchanged, no stale result on return.")
+    finally:
+        for (namespace, name), value in saved.items():
+            if value in ("null", ""):
+                adb("shell", "settings", "delete", namespace, name)
+            else:
+                adb("shell", "settings", "put", namespace, name, value)
+
+
 def manage_an_app():
     """The rows of an app's page, for real."""
     def press_row(row, times=1):
@@ -974,6 +1064,7 @@ def main():
     if part == "owner":
         store_is_owner()
         return
+    outer_brightness_check()
     manage_an_app()
     screen_lock()
 
