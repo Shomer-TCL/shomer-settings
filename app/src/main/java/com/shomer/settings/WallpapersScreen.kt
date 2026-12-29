@@ -273,7 +273,7 @@ class WallpapersScreen(private val photo: String?) : Screen("Wallpapers") {
             }),
             entry(WallpaperChoices.Place.HOME),
             Row("All three screens", "Use one photo or color on Home, lock and outer") { ask(WallpaperChoices.Place.values().toSet()) },
-            Row("Outer brightness check", brightnessCheck, key = "brightness-check") { checkOuterBrightness() })
+            Row("Outer brightness check", brightnessCheck) { checkOuterBrightness() })
     }
     /** Local diagnostic only; not a new setting and never changes either light. */
     private fun checkOuterBrightness() {
@@ -295,7 +295,7 @@ class WallpapersScreen(private val photo: String?) : Screen("Wallpapers") {
                 brightnessCheckBusy=false
                 brightnessCheck=result
                 refresh()
-                if (rows().getOrNull(host.selected)?.key == "brightness-check") say(result)
+                if (rows().getOrNull(host.selected)?.title == "Outer brightness check") say(result)
             }
         }
     }
