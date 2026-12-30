@@ -31,6 +31,19 @@ internal object StoreControls {
         return read?.also { last = it } ?: last
     }
 
+    /** A new package-changing shortcut must never rely on a cached parental answer. */
+    fun freshForAction(context: Context): Set<String>? {
+        if (runCatching { context.packageManager.resolveContentProvider(STORE.authority.orEmpty(), 0) }.getOrNull() == null)
+            return emptySet() // no parental provider on this installation
+        return try {
+            val answer = context.contentResolver.call(STORE, "list", null, null)
+            if (answer == null || !answer.containsKey("on")) fromState(context)
+            else if (!answer.getBoolean("on")) emptySet()
+            else if (!answer.containsKey("blocked") || !answer.containsKey("car")) fromState(context)
+            else answer.getStringArrayList("blocked").orEmpty().toSet() + answer.getStringArrayList("car").orEmpty()
+        } catch (_: RuntimeException) { fromState(context) }
+    }
+
     private fun fromState(context: Context): Set<String>? = runCatching {
         context.contentResolver.query(STATE, arrayOf("enabled", "blocked_packages", "revision"), null, null, null)?.use { c ->
             if (!c.moveToFirst()) null else if (c.getInt(0) != 1) emptySet()

@@ -290,7 +290,8 @@ class AppActionScreen(private val packageName: String, private val uninstall: Bo
 
     private data class Target(val uid: Int, val installed: Long, val updated: Long, val label: String)
     private fun eligible(): Target? = runCatching {
-        if (packageName.isBlank() || packageName in StoreControls.offThePhone(context) ||
+        val blocked = StoreControls.freshForAction(context) ?: return null
+        if (packageName.isBlank() || packageName in blocked ||
             Protect.app(context, packageName) || Protect.blocked(context, android.os.UserManager.DISALLOW_APPS_CONTROL))
             return null
         val pm = context.packageManager
