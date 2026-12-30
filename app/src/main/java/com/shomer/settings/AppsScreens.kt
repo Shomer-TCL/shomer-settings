@@ -284,6 +284,49 @@ class AppScreen(private val packageName: String) : Screen("App") {
     }
 }
 
+/** Launcher shortcuts open an actual confirmation page; an incoming intent never changes an app. */
+class AppActionScreen(private val packageName: String, private val uninstall: Boolean) :
+    Screen(if (uninstall) "Uninstall app" else "Disable app") {
+
+    private data class Target(val uid: Int, val installed: Long, val updated: Long, val label: String)
+    private fun eligible(): Target? = runCatching {
+        if (packageName.isBlank() || packageName in StoreControls.offThePhone(context) ||
+            Protect.app(context, packageName) || Protect.blocked(context, android.os.UserManager.DISALLOW_APPS_CONTROL))
+            return null
+        val pm = context.packageManager
+        val pkg = pm.getPackageInfo(packageName, PackageManager.MATCH_DISABLED_COMPONENTS)
+        val info = pkg.applicationInfo ?: return null
+        if (!info.enabled || (uninstall && (info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0 ||
+                    Protect.blocked(context, android.os.UserManager.DISALLOW_UNINSTALL_APPS)))) return null
+        Target(info.uid, pkg.firstInstallTime, pkg.lastUpdateTime, pm.getApplicationLabel(info).toString())
+    }.getOrNull()
+
+    override fun subtitle() = packageName
+
+    override fun rows(): List<Row> {
+        val target = eligible() ?: return listOf(Row("Not available", "This app cannot be changed"), Row("Close") { host.close() })
+        return listOf(
+            Row(target.label, if (uninstall) "Android asks before removal" else "Keeps data, but the app cannot run"),
+            Row("Cancel") { host.close() },
+            Row(if (uninstall) "Uninstall" else "Disable", "Confirm for this app") {
+                // Revalidate the exact package and policy at the final user action.
+                if (eligible() != target) {
+                    say("App changed or is no longer available")
+                } else if (uninstall) {
+                    Apps.uninstallQuestion(context, packageName)?.let { question ->
+                        host.startForResult(question) { _, _ -> host.close() }
+                    } ?: say("Android didn't allow it")
+                } else {
+                    if (Apps.setEnabled(context, packageName, false)) host.close()
+                    else say("Android didn't turn it off.")
+                }
+            },
+        )
+    }
+
+    override fun initialRow() = 1 // safe Cancel, never the destructive action
+}
+
 /** Do not disturb, what the lock screen shows, and each app's notifications (on its page). */
 object Notifications {
     fun dndOn(context: Context): Boolean =

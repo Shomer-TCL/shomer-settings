@@ -84,6 +84,36 @@ class ScreensTest {
         assertEquals(Screens.APPS to null, Screens.forIntent(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)))
     }
 
+    @Test
+    fun `app action shortcut is an explicit confirmation and protected package cannot be changed`() {
+        val packageName = "com.example.synthetic"
+        val pm = shadowOf(context.packageManager)
+        pm.addActivityIfNotPresent(android.content.ComponentName(packageName, "$packageName.Main"))
+        val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+        assertEquals(Screens.APP_DISABLE_CONFIRM to packageName,
+            Screens.forIntent(details.putExtra(Screens.EXTRA_APP_ACTION, "disable")))
+        assertEquals(Screens.APP_UNINSTALL_CONFIRM to packageName,
+            Screens.forIntent(details.putExtra(Screens.EXTRA_APP_ACTION, "uninstall")))
+        assertEquals(Screens.APP to packageName,
+            Screens.forIntent(details.putExtra(Screens.EXTRA_APP_ACTION, "unknown")))
+        assertEquals(Screens.APPS to null, Screens.forIntent(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            .putExtra(Screens.EXTRA_APP_ACTION, "disable")))
+        val field = ScreenActivity::class.java.getDeclaredField("rows").apply { isAccessible = true }
+        for (action in listOf("disable", "uninstall")) {
+            val page = launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                .putExtra(Screens.EXTRA_APP_ACTION, action).setClass(context, ScreenActivity::class.java))
+            val rows = (field.get(page) as List<*>).map { (it as Row).title }
+            assertTrue(rows.toString(), "Cancel" in rows)
+            assertEquals("Cancel", rows[page.selected])
+            assertNull(shadowOf(page).nextStartedActivity)
+            assertTrue(context.packageManager.getApplicationInfo(packageName, 0).enabled)
+            val protected = launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName))
+                .putExtra(Screens.EXTRA_APP_ACTION, action).setClass(context, ScreenActivity::class.java))
+            assertEquals(listOf("Not available", "Close"),
+                (field.get(protected) as List<*>).map { (it as Row).title })
+        }
+    }
+
     /** The Store's answer about parental controls. */
     class ParentalStub : android.content.ContentProvider() {
         override fun onCreate() = true

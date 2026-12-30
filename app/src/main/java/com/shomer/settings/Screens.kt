@@ -14,6 +14,9 @@ object Screens {
     const val BLUETOOTH = "bluetooth"
     const val APPS = "apps"
     const val APP = "app"
+    const val APP_DISABLE_CONFIRM = "app_disable_confirm"
+    const val APP_UNINSTALL_CONFIRM = "app_uninstall_confirm"
+    const val EXTRA_APP_ACTION = "com.shomer.settings.extra.APP_ACTION"
     const val NOTIFICATIONS = "notifications"
     const val SOUND = "sound"
     const val SOUND_LIST = "sound_list"
@@ -49,7 +52,7 @@ object Screens {
     const val CAR_APPS = "car_apps"
 
     /** Every page name, for checks. */
-    val ALL = listOf(MAIN, NETWORK, WIFI, MOBILE, BLUETOOTH, APPS, APP, NOTIFICATIONS, SOUND, SOUND_LIST, DISPLAY, NIGHT_LIGHT,
+    val ALL = listOf(MAIN, NETWORK, WIFI, MOBILE, BLUETOOTH, APPS, APP, APP_DISABLE_CONFIRM, APP_UNINSTALL_CONFIRM, NOTIFICATIONS, SOUND, SOUND_LIST, DISPLAY, NIGHT_LIGHT,
         BATTERY, STORAGE, SECURITY, LOCATION, ACCESSIBILITY, SYSTEM, LANGUAGES, KEYBOARD, LAYOUTS, DATE_TIME, ZONES,
         RESET, ABOUT, HOTSPOT, HOTSPOT_QR, DATA_USAGE, SIMS, DND, DND_RULE, DND_STARRED, CALLS, KEYPAD, EMERGENCY, SEARCH,
         CAR_APPS, FAVORITES, WALLPAPERS, HOME_SETTINGS)
@@ -62,6 +65,8 @@ object Screens {
         APPS -> AppsScreen()
         CAR_APPS -> CarAppsScreen()
         APP -> AppScreen(arg.orEmpty())
+        APP_DISABLE_CONFIRM -> AppActionScreen(arg.orEmpty(), false)
+        APP_UNINSTALL_CONFIRM -> AppActionScreen(arg.orEmpty(), true)
         NOTIFICATIONS -> NotificationsScreen()
         SOUND -> SoundScreen()
         SOUND_LIST -> SoundListScreen(arg?.toIntOrNull() ?: RingtoneManager.TYPE_RINGTONE)
@@ -159,6 +164,12 @@ object Screens {
                 ?: intent.getStringExtra(Settings.EXTRA_APP_PACKAGE)
             WALLPAPERS -> intent.data?.toString()
             else -> null
+        }
+        if (intent.action == Settings.ACTION_APPLICATION_DETAILS_SETTINGS &&
+            intent.data?.scheme == "package" && !arg.isNullOrBlank()) {
+            val action = runCatching { intent.getStringExtra(EXTRA_APP_ACTION) }.getOrNull()
+            if (action == "disable") return APP_DISABLE_CONFIRM to arg
+            if (action == "uninstall") return APP_UNINSTALL_CONFIRM to arg
         }
         return if (name == APP && arg == null) APPS to null else name to arg
     }

@@ -382,6 +382,22 @@ def apps():
     print("Authenticator can be managed; Messages stays protected.")
 
 
+def app_shortcut_confirmations():
+    """Intent alone is a safe no-op; Cancel and protected cases never mutate packages."""
+    for action, title in (("disable", "Disable app"), ("uninstall", "Uninstall app")):
+        open_page("android.settings.APPLICATION_DETAILS_SETTINGS", "-d", f"package:{AUTHENTICATOR}",
+                  "--es", "com.shomer.settings.extra.APP_ACTION", action)
+        wait_for_labels(title, "Cancel")
+        key("DPAD_CENTER")  # Cancel is the initial focus, not the app-changing action.
+        assert AUTHENTICATOR in adb("shell", "pm", "list", "packages", "-e")
+        open_page("android.settings.APPLICATION_DETAILS_SETTINGS", "-d", f"package:{MESSAGES}",
+                  "--es", "com.shomer.settings.extra.APP_ACTION", action)
+        wait_for_labels(title, "Not available", "Close")
+        key("BACK")
+        assert MESSAGES in adb("shell", "pm", "list", "packages", "-e")
+    print("Launcher app actions: explicit Cancel-first confirmation, protected app rejection, no package mutation passed.")
+
+
 def boot_wait():
     subprocess.run(["adb", "wait-for-device"], check=True, timeout=300)
     for _ in range(100):
@@ -1024,6 +1040,7 @@ def main():
         one_copy()
         times()
         apps()
+        app_shortcut_confirmations()
     new = Path("platform-signed.apk")
     if part == "lock":
         into_the_system(Path("old-platform-signed.apk"))
