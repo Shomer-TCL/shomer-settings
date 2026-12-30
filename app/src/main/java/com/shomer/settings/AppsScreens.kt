@@ -294,6 +294,10 @@ class AppActionScreen(private val packageName: String, private val uninstall: Bo
         if (packageName.isBlank() || packageName in blocked ||
             Protect.app(context, packageName) || Protect.blocked(context, android.os.UserManager.DISALLOW_APPS_CONTROL))
             return null
+        val dpm = context.getSystemService(android.app.admin.DevicePolicyManager::class.java) ?: return null
+        if (dpm.isDeviceOwnerApp(packageName) || dpm.isProfileOwnerApp(packageName) ||
+            dpm.activeAdmins.orEmpty().any { it.packageName == packageName } ||
+            dpm.isUninstallBlocked(null, packageName)) return null
         val pm = context.packageManager
         val pkg = pm.getPackageInfo(packageName, PackageManager.MATCH_DISABLED_COMPONENTS)
         val info = pkg.applicationInfo ?: return null

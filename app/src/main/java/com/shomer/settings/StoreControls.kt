@@ -33,7 +33,7 @@ internal object StoreControls {
 
     /** A new package-changing shortcut must never rely on a cached parental answer. */
     fun freshForAction(context: Context): Set<String>? {
-        if (runCatching { context.packageManager.resolveContentProvider(STORE.authority.orEmpty(), 0) }.getOrNull() == null)
+        if (runCatching { context.packageManager.resolveContentProvider(STORE.authority.orEmpty(), 0) }.getOrElse { return null } == null)
             return emptySet() // no parental provider on this installation
         return try {
             val answer = context.contentResolver.call(STORE, "list", null, null)
