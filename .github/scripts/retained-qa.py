@@ -15,9 +15,13 @@ def fetch(role):
     repo="Shomer-TCL/shomer-"+role
     run, commit, ident, digest=m.input_for(role)
     parent=m.api(f"/repos/{repo}/actions/runs/{run}")
-    m.require(parent["head_sha"]==commit and parent["conclusion"]=="success" and parent["path"].split("@")[0]==".github/workflows/tests.yml","Unqualified primary")
+    m.require(parent["head_sha"]==commit and (parent["status"]=="in_progress" or parent["conclusion"]=="success") and parent["path"].split("@")[0]==".github/workflows/tests.yml","Unqualified primary")
     jobs=m.api(f"/repos/{repo}/actions/runs/{run}/attempts/{parent['run_attempt']}/jobs?per_page=100")["jobs"]
-    m.require(any(j["name"]=="android-tests" and j["head_sha"]==commit and j["conclusion"]=="success" for j in jobs),"Primary gate missing")
+    m.require(any(j["name"]=="build" and j["head_sha"]==commit and j["conclusion"]=="success" for j in jobs),"Immutable build gate missing")
+    # Secondary tests may start before the primary native groups complete. This only
+    # authorizes running tests; publishing still requires the primary final gate.
+    if parent["status"]=="completed" or role=="launcher":
+        m.require(any(j["name"]=="android-tests" and j["head_sha"]==commit and j["conclusion"]=="success" for j in jobs),"Primary gate missing")
     art=m.api(f"/repos/{repo}/actions/artifacts/{ident}")
     m.require(art["name"]==f"shared-android-qa-{run}" and art["workflow_run"]["head_sha"]==commit and art["workflow_run"]["id"]==run and art["digest"]=="sha256:"+digest,"Shared artifact provenance mismatch")
     raw=m.api(f"/repos/{repo}/actions/artifacts/{ident}/zip", m.MAX_ARCHIVE, download=True)
