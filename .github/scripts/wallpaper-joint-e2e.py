@@ -112,7 +112,7 @@ def option(number, label):
 
 
 def plan():
-    text = adb("shell", "run-as", SETTINGS, "cat", PLAN)
+    text = adb("shell", "cat", PLAN)
     return json.loads(text)
 
 
@@ -124,7 +124,7 @@ def slots(expected, applied=None):
 
 
 def prefs():
-    return ET.fromstring(adb("shell", "run-as", HOME, "cat", "shared_prefs/home.xml"))
+    return ET.fromstring(adb("shell", "cat", f"/data/user/0/{HOME}/shared_prefs/home.xml"))
 
 
 def pref_int(name, default=0):

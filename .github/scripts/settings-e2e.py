@@ -324,7 +324,8 @@ def times():
     wait_for_labels("From", "22:00", "Until", "06:00")
     adb("shell", "settings", "delete", "system", "time_12_24")
 
-    schedules()
+    if os.environ.get("RETAINED_OPTIMIZED") != "1":
+        schedules()
     adb("shell", "settings", "put", "global", "auto_time", "0")
     open_page("android.settings.DATE_SETTINGS")
     wait_for_labels("24-hour clock", "OFF")
@@ -1054,6 +1055,17 @@ def main():
     if part == "owner":
         store_is_owner()
         return
+    if os.environ.get("RETAINED_OPTIMIZED") == "1":
+        open_page("android.settings.ZEN_MODE_SETTINGS")
+        wait_for_labels("Do not disturb")
+        for _ in range(40):
+            key("DPAD_DOWN")
+        wait_for_labels("Add a schedule")
+        key("DPAD_CENTER")
+        wait_for_labels("Night")
+        key("DPAD_CENTER")
+        wait_for_labels("Starts", "10:00 PM", "Ends", "7:00 AM next day")
+        shot("optimized-dnd-schedule")
     independent_brightness_preferences()
     manage_an_app()
     screen_lock()
