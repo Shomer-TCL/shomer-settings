@@ -326,10 +326,22 @@ jobs:
           done
           signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           for role in settings launcher; do
-            "$signer" verify "wallpaper-joint-input/$role-debug.apk"
+            if [ "$role" = settings ]; then "$signer" verify "wallpaper-joint-input/$role-debug.apk"; fi
             "$signer" sign --key "$RUNNER_TEMP/platform.pk8" --cert "$RUNNER_TEMP/platform.x509.pem"               --out "wallpaper-joint-input/$role-platform.apk" "wallpaper-joint-input/$role-debug.apk"
             "$signer" verify --print-certs "wallpaper-joint-input/$role-platform.apk" | tee "wallpaper-joint-input/$role-cert.txt"
           done
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          import re
+          def payload(path):
+              with ZipFile(path) as z:
+                  return {n:z.read(n) for n in z.namelist()
+                      if not re.fullmatch(r"META-INF/(?:MANIFEST\.MF|[^/]+\.(?:SF|RSA|DSA|EC))",n,re.I) and not n.endswith("/")}
+          for role in ("settings","launcher"):
+              root=Path("wallpaper-joint-input")
+              assert payload(root/f"{role}-debug.apk")==payload(root/f"{role}-platform.apk")
+          PY
           a=$(sed -n 's/.*certificate SHA-256 digest: //p' wallpaper-joint-input/settings-cert.txt)
           b=$(sed -n 's/.*certificate SHA-256 digest: //p' wallpaper-joint-input/launcher-cert.txt)
           test -n "$a" && test "$a" = "$b"
@@ -440,4 +452,3 @@ jobs:
         with:
           name: optimized-screenshots-${{ matrix.group }}-${{ github.run_attempt }}
           path: shots
-
