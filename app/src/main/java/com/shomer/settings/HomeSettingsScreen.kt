@@ -11,7 +11,7 @@ import android.os.Looper
 internal object HomeSettingsLink {
     const val ACTION = "com.shomer.settings.HOME_SETTINGS"
     const val ZMANIM_STYLE = "zmanimStyle"
-    val zmanimStyles = listOf("Balanced", "Time first", "Minimal", "Mockup 1", "Mockup 2", "Mockup 3")
+    val zmanimStyles = listOf("Classic balanced", "Classic split", "Classic minimal", "Sunset outline", "Large time", "Minimal accent")
     // The new key is also the capability signal. Old or incompatible Home versions must not offer a dead control.
     fun supportsZmanimStyle(data: Bundle): Boolean = data.getInt(ZMANIM_STYLE, -1) in zmanimStyles.indices
     private const val OWNER = "com.shomer.launcher"
@@ -37,13 +37,34 @@ internal object HomeSettingsLink {
 
 /** One page of the real Settings app, including the same Home preferences as the long-right shortcut. */
 class HomeSettingsScreen(private val section: String?) : Screen(when (section) {
-    "dock" -> "Home apps"; "hidden" -> "Hidden apps"; "pick" -> "Add to Home"; else -> "Home settings"
+    "zmanim" -> "Zmanim style"; "dock" -> "Home apps"; "hidden" -> "Hidden apps"; "pick" -> "Add to Home"; else -> "Home settings"
 }) {
     private val main = Handler(Looper.getMainLooper())
     private var generation = 0
     private var current: Bundle? = null
     private var busy = false
     private var unavailable = false
+    private var previewKey: List<Int>? = null
+    private var previewBitmap: android.graphics.Bitmap? = null
+    override fun subtitle(): String = if (section == "zmanim") "Example · OK to apply" else ""
+    internal fun isZmanimPicker() = section == "zmanim"
+    internal fun previewFor(index: Int): android.graphics.Bitmap? {
+        val data = current ?: return null
+        if (!isZmanimPicker() || busy || !HomeSettingsLink.supportsZmanimStyle(data) ||
+            index !in HomeSettingsLink.zmanimStyles.indices) return null
+        val theme = data.getInt("theme", 0)
+        val dark = theme == 2 || theme == 3 || (theme == 0 && com.shomer.settings.ui.Look.dark)
+        val key = listOf(index, theme, if (dark) 1 else 0, context.resources.displayMetrics.widthPixels)
+        if (key != previewKey) {
+            previewBitmap = ZmanimPreview.draw(context, index, dark)
+            previewKey = key
+        }
+        return previewBitmap
+    }
+    override fun jump(from: Int, direction: Int): Int? =
+        if (isZmanimPicker() && !busy && current?.let(HomeSettingsLink::supportsZmanimStyle) == true)
+            (from + direction).coerceIn(HomeSettingsLink.zmanimStyles.indices) else null
+
     private companion object { val worker = java.util.concurrent.ThreadPoolExecutor(2, 2, 0L, java.util.concurrent.TimeUnit.MILLISECONDS, java.util.concurrent.ArrayBlockingQueue(8)) }
     private data class AppRow(val key: String, val label: String)
 
@@ -72,6 +93,13 @@ class HomeSettingsScreen(private val section: String?) : Screen(when (section) {
                 unavailable = current == null
                 if (method != "snapshot" && result?.getBoolean("ok") != true) say("Home didn't confirm the change. Check the list again.")
                 refresh()
+                if (isZmanimPicker() && current?.let(HomeSettingsLink::supportsZmanimStyle) == true) {
+                    val saved = current!!.getInt(HomeSettingsLink.ZMANIM_STYLE)
+                    if (method == "scalar" && result?.getBoolean("ok") == true &&
+                        saved == args?.getInt("value", -1)) { host.close(); return@post }
+                    host.select(saved)
+                    refresh()
+                }
             }
         } } catch (_: java.util.concurrent.RejectedExecutionException) {
             generation++; busy=false; current=null; unavailable=true; say("Home is busy. Read again later."); refresh()
@@ -96,6 +124,16 @@ class HomeSettingsScreen(private val section: String?) : Screen(when (section) {
         if (busy) return listOf(Row("Reading Home…"))
         val data = current ?: return listOf(Row(if (unavailable) "Home settings unavailable" else "Reading Home…", "Update both Home and Settings if needed.") { read() })
         val layout = data.getBoolean("layoutAvailable")
+        if (isZmanimPicker()) {
+            if (!HomeSettingsLink.supportsZmanimStyle(data)) return listOf(Row("Update Home to choose a style"))
+            val saved = data.getInt(HomeSettingsLink.ZMANIM_STYLE)
+            return HomeSettingsLink.zmanimStyles.mapIndexed { i, label ->
+                Row(label, marked = i == saved) {
+                    if (i == saved) host.close()
+                    else read("scalar", Bundle().apply { putString("key", HomeSettingsLink.ZMANIM_STYLE); putInt("value", i) })
+                }
+            }
+        }
         if (section != null && !layout) return listOf(Row("Home app list unavailable", "Try again") { read() })
         if (section == "dock") {
             val dock = list(data, "dock")
@@ -113,7 +151,7 @@ class HomeSettingsScreen(private val section: String?) : Screen(when (section) {
         return listOf(header("Home"), scalar(data, "Clock style", "clock", listOf("Thin", "Bold")),
             scalar(data, "Home card", "card", listOf("Next zman", "Off"))) +
             (if (HomeSettingsLink.supportsZmanimStyle(data))
-                listOf(scalar(data, "Zmanim style", HomeSettingsLink.ZMANIM_STYLE, HomeSettingsLink.zmanimStyles))
+                listOf(Row("Zmanim style", HomeSettingsLink.zmanimStyles[data.getInt(HomeSettingsLink.ZMANIM_STYLE)], key = HomeSettingsLink.ZMANIM_STYLE) { open(Screens.HOME_SETTINGS, "zmanim") })
             else emptyList()) + listOf(
             Row("Home apps", if (layout) "${list(data, "dock").size} · order, add" else "Unavailable") { if (layout) open(Screens.HOME_SETTINGS, "dock") else read() },
             Row("Wallpaper", "Home, lock and outer screen") { open(Screens.WALLPAPERS) },

@@ -302,7 +302,20 @@ open class ScreenActivity : Activity(), ScreenHost {
         renderSelection()
     }
 
+    private var lastZmanimPreview: android.graphics.Bitmap? = null
     private fun renderSelection() {
+        // The preview is local and only changes when the highlighted style changes.
+        // No provider write, redraw of the list or network request on arrow navigation.
+        (screen as? HomeSettingsScreen)?.takeIf { it.isZmanimPicker() }?.let { picker ->
+            val preview = picker.previewFor(rowListView.selectedIndex)
+            if (preview !== lastZmanimPreview) {
+                lastZmanimPreview = preview
+                showPicture(preview)
+                codeView.contentDescription = if (preview == null) null else
+                    "Example of " + HomeSettingsLink.zmanimStyles[rowListView.selectedIndex] +
+                        ": Mincha Ketana, 3:24 PM, in 1h 45m, Brooklyn, NY"
+            }
+        }
         messageView.text = message.orEmpty()
         messageView.visibility = if (message.isNullOrEmpty()) View.GONE else View.VISIBLE
         when {

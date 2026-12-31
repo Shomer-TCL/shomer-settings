@@ -247,12 +247,44 @@ def main():
         wait_text(SETTINGS, "Thin")
         # All six styles use the authenticated Settings-to-Home scalar bridge, not a parallel local setting.
         wait_text(SETTINGS, "Zmanim style")
-        for index, label in enumerate(("Balanced", "Time first", "Minimal", "Mockup 1", "Mockup 2", "Mockup 3")):
+        styles = ("Classic balanced", "Classic split", "Classic minimal", "Sunset outline", "Large time", "Minimal accent")
+        def choose_preview(index, label):
+            key(index + 1)
+            wait_text(SETTINGS, "Example of " + label + ": Mincha Ketana, 3:24 PM, in 1h 45m, Brooklyn, NY")
+        row(3, "Zmanim style")
+        wait_text(SETTINGS, "Example · OK to apply")
+        choose_preview(5, styles[5])
+        assert pref_int("zmanimCardStyle", 2) == 2, "Browsing wrote a preference"
+        key("BACK")
+        wait_text(SETTINGS, "Home settings")
+        assert pref_int("zmanimCardStyle", 2) == 2, "Cancel wrote a preference"
+        for index, label in enumerate(styles):
             row(3, "Zmanim style")
-            option(index + 1, label)
+            wait_text(SETTINGS, "Example · OK to apply")
+            previous = pref_int("zmanimCardStyle", 2)
+            choose_preview(index, label)
+            assert pref_int("zmanimCardStyle", 2) == previous
+            if index < 5:
+                key("DPAD_RIGHT")
+                wait_text(SETTINGS, "Example of " + styles[index+1] + ": Mincha Ketana, 3:24 PM, in 1h 45m, Brooklyn, NY")
+                key("DPAD_LEFT")
+                choose_preview(index, label)
+            shot("zmanim-light-" + str(index))
+            key("DPAD_CENTER")
             until("Home-owned Zmanim card style persisted", lambda: pref_int("zmanimCardStyle", 2), lambda x: x == index)
+            wait_text(SETTINGS, "Home settings")
             wait_text(SETTINGS, label)
             assert pref_int("homeCard") == 0
+        adb("shell", "cmd", "uimode", "night", "yes")
+        row(3, "Zmanim style")
+        wait_text(SETTINGS, "Example · OK to apply")
+        for index, label in enumerate(styles):
+            choose_preview(index, label)
+            shot("zmanim-dark-" + str(index))
+        key("BACK")
+        wait_text(SETTINGS, "Home settings")
+        assert pref_int("zmanimCardStyle", 2) == 5
+        adb("shell", "cmd", "uimode", "night", "no")
         shot("zmanim-styles")
         # Exact Home preference mutation through Settings; return to Home and see
         # actual rendered Home card disappear, rather than testing only provider values.

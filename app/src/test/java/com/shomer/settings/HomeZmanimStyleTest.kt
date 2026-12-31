@@ -18,7 +18,7 @@ class HomeZmanimStyleTest {
     }
     @Test fun stableIdsMatchLauncherContract() {
         assertEquals("zmanimStyle", HomeSettingsLink.ZMANIM_STYLE)
-        assertEquals(listOf("Balanced", "Time first", "Minimal", "Mockup 1", "Mockup 2", "Mockup 3"),
+        assertEquals(listOf("Classic balanced", "Classic split", "Classic minimal", "Sunset outline", "Large time", "Minimal accent"),
             HomeSettingsLink.zmanimStyles)
     }
 }
