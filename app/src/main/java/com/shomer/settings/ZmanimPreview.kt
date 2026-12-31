@@ -14,9 +14,9 @@ import com.shomer.settings.ui.Look
 internal object ZmanimPreview {
     fun draw(context: Context, style: Int, dark: Boolean): Bitmap {
         require(style in HomeSettingsLink.zmanimStyles.indices)
-        val bitmap = Bitmap.createBitmap(Look.px(context, 240), Look.px(context, 76), Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(Look.px(context, 240), Look.px(context, 72), Bitmap.Config.ARGB_8888)
         val c = Canvas(bitmap)
-        c.scale(bitmap.width / 240f, bitmap.height / 76f)
+        c.scale(bitmap.width / 240f, bitmap.height / 72f)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         fun color(light: Long, night: Long) = (if (dark) night else light).toInt()
         val tx = color(0xff14202e, 0xfff2f4f7)
@@ -26,7 +26,7 @@ internal object ZmanimPreview {
         val accent = if (style == 2) color(0xff17479a, 0xffbfd4ff)
             else color(0xff1b57b0, 0xff74aaff)
         val height = when (style) { 0 -> 60f; 1 -> 60f; 2 -> 54f; 3 -> 62f; 4 -> 66f; else -> 58f }
-        val top = (76f - height) / 2
+        val top = (72f - height) / 2
         val bottom = top + height
         val radius = if (style == 2 || style == 5) 7f else 10f
         val rect = RectF(8f, top, 232f, bottom)

@@ -71,7 +71,15 @@ open class ScreenActivity : Activity(), ScreenHost {
         override fun rowCount() = rows.size
         override fun createRowView(context: Context): View = TwoLineRowView(context)
         override fun bind(view: View, index: Int, selected: Boolean) = (view as TwoLineRowView).bind(rows[index], selected)
-        override fun rowHeight(index: Int) = rowHeightDp(this@ScreenActivity, rows[index].header, rows[index].meta.isNotEmpty() && rows[index].meta != "on" && rows[index].meta != "off")
+        override fun rowHeight(index: Int): Int {
+            // The preview picker has six single-line options. Fit all six on the Flip's
+            // portrait screen without a clipped seventh line or unnecessary scrolling.
+            if ((screen as? HomeSettingsScreen)?.isZmanimPicker() == true && rows.size == 6)
+                return kotlin.math.ceil(Look.px(this@ScreenActivity, 24f) /
+                    resources.displayMetrics.density).toInt()
+            return rowHeightDp(this@ScreenActivity, rows[index].header,
+                rows[index].meta.isNotEmpty() && rows[index].meta != "on" && rows[index].meta != "off")
+        }
         override fun isSelectable(index: Int) = !rows[index].header
     }
 

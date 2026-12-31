@@ -263,6 +263,7 @@ def main():
             wait_text(SETTINGS, "Example · OK to apply")
             previous = pref_int("zmanimCardStyle", 2)
             choose_preview(index, label)
+            assert all(s in labels(SETTINGS) for s in styles), "Six styles must fit on screen"
             assert pref_int("zmanimCardStyle", 2) == previous
             if index < 5:
                 key("DPAD_RIGHT")
