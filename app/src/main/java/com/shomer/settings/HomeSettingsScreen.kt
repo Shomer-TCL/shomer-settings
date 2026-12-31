@@ -10,6 +10,10 @@ import android.os.Looper
 /** Settings UI only. The Launcher remains the sole owner of these preferences and component lists. */
 internal object HomeSettingsLink {
     const val ACTION = "com.shomer.settings.HOME_SETTINGS"
+    const val ZMANIM_STYLE = "zmanimStyle"
+    val zmanimStyles = listOf("Balanced", "Time first", "Minimal", "Mockup 1", "Mockup 2", "Mockup 3")
+    // The new key is also the capability signal. Old or incompatible Home versions must not offer a dead control.
+    fun supportsZmanimStyle(data: Bundle): Boolean = data.getInt(ZMANIM_STYLE, -1) in zmanimStyles.indices
     private const val OWNER = "com.shomer.launcher"
     private const val AUTHORITY = "com.shomer.launcher.home.v2"
     private const val PERMISSION = "com.shomer.launcher.permission.HOME_SETTINGS"
@@ -107,7 +111,10 @@ class HomeSettingsScreen(private val section: String?) : Screen(when (section) {
         if (section == "hidden") return list(data, "hidden").map { app -> Row(app.label, "Show again", key = app.key) { action("unhide", app.key) } }.ifEmpty { listOf(Row("No hidden apps")) }
         if (section == "pick") return list(data, "pick").map { app -> Row(app.label, "Add to Home", key = app.key) { action("pin", app.key) } }.ifEmpty { listOf(Row("No apps available")) }
         return listOf(header("Home"), scalar(data, "Clock style", "clock", listOf("Thin", "Bold")),
-            scalar(data, "Home card", "card", listOf("Next zman", "Off")),
+            scalar(data, "Home card", "card", listOf("Next zman", "Off"))) +
+            (if (HomeSettingsLink.supportsZmanimStyle(data))
+                listOf(scalar(data, "Zmanim style", HomeSettingsLink.ZMANIM_STYLE, HomeSettingsLink.zmanimStyles))
+            else emptyList()) + listOf(
             Row("Home apps", if (layout) "${list(data, "dock").size} · order, add" else "Unavailable") { if (layout) open(Screens.HOME_SETTINGS, "dock") else read() },
             Row("Wallpaper", "Home, lock and outer screen") { open(Screens.WALLPAPERS) },
             header("Apps"), scalar(data, "App pages", "apps", listOf("Grid 3×3", "Big 2×3", "List")),

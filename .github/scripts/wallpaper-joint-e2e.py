@@ -245,6 +245,15 @@ def main():
               lambda texts: any("Calendar app is not installed" in t for t in texts))
         open_home_settings()
         wait_text(SETTINGS, "Thin")
+        # All six styles use the authenticated Settings-to-Home scalar bridge, not a parallel local setting.
+        wait_text(SETTINGS, "Zmanim style")
+        for index, label in enumerate(("Balanced", "Time first", "Minimal", "Mockup 1", "Mockup 2", "Mockup 3")):
+            row(3, "Zmanim style")
+            option(index + 1, label)
+            until("Home-owned Zmanim card style persisted", lambda: pref_int("zmanimCardStyle", 2), lambda x: x == index)
+            wait_text(SETTINGS, label)
+            assert pref_int("homeCard") == 0
+        shot("zmanim-styles")
         # Exact Home preference mutation through Settings; return to Home and see
         # actual rendered Home card disappear, rather than testing only provider values.
         row(2, "Home card")
@@ -259,7 +268,7 @@ def main():
 
         # Home only: two independent theme slots and no native wallpaper mutations.
         open_home_settings()
-        row(4, "Wallpaper")
+        row(5, "Wallpaper")
         wait_text(SETTINGS, "Wallpapers")
         unchanged_native(old)
         select_color(4, "Home picture", 1, "Mist blue")
@@ -282,7 +291,7 @@ def main():
         adb("shell", "settings", "put", "secure", "shomer_lock_shown", "photo")
         adb("shell", "cmd", "uimode", "night", "no")
         open_home_settings()
-        row(4, "Wallpaper")
+        row(5, "Wallpaper")
         wait_text(SETTINGS, "Wallpapers")
         select_color(5, "All three screens", 2, "Soft green", replacement=True)
         expected = {f"{place}_{mode}": "color:Soft green" for place in ("home", "lock", "outer")
