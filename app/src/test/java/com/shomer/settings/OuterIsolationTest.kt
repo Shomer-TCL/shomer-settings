@@ -52,6 +52,12 @@ class OuterIsolationTest {
         assertNull(finish(asset("system-fixed"),asset("lock-light"),12))
         val done=finish(asset("system-fixed"),lock,12)!!;assertEquals("fixed",done.getString("phase"));assertArrayEquals(main,photo(done))
         assertFalse(OuterIsolation.pending(c));assertArrayEquals(main,photo(transaction("outer3")!!))
+        assertNotEquals(11,OuterIsolation.chosen(c,null))
+        assertNull(photo(transaction("outer3")!!))
+        val next=android.graphics.Bitmap.createBitmap(24,32,android.graphics.Bitmap.Config.ARGB_8888)
+        next.eraseColor(0xFF2468AC.toInt())
+        val nextId=OuterIsolation.chosen(c,next)
+        assertEquals(nextId,OuterIsolation.id(c));assertNotNull(photo(transaction("outer3")!!))
     }
     @Test fun inheritedDefaultRequiresSeparateVerifiedLockBeforeActivation() {
         val initial=begin(null,null,mainId=0,lockId=-1)!!

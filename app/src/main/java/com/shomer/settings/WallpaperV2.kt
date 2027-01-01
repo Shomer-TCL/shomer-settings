@@ -141,6 +141,8 @@ internal object WallpaperV2 {
     /** Commit the six settings atomically before applying the explicitly managed active native slots. */
     @Synchronized fun choose(c: Context, places: Set<WallpaperChoices.Place>, scope: WallpaperChoices.Scope, ref: String): String {
         if (Protect.blocked(c,UserManager.DISALLOW_SET_WALLPAPER)) return "Wallpaper is locked on this phone"
+        if (places.any { it!=WallpaperChoices.Place.HOME } && (OuterIsolation.pending(c) || OuterIsolation.active(c) && !OuterIsolation.compatible(c)))
+            return "Wallpaper update in progress. Restart the phone, then try again"
         if (ref.startsWith("photo:") && photoFile(c,ref) == null) return "Couldn't retain that photo"
         val old = read(c) ?: return "Wallpaper choices couldn't be read; nothing changed"
         val slots = WallpaperChoices.change(old.slots, places, scope, ref) ?: return "Set both themes first, then change either theme separately"
