@@ -15,8 +15,6 @@
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
     <!-- The lock screen's and the outer screen's picture. -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
-    <!-- Exact native wallpaper snapshot/read-back, signature-only Android permission. -->
-    <uses-permission android:name="android.permission.READ_WALLPAPER_INTERNAL" />
     <uses-permission android:name="com.shomer.launcher.permission.HOME_SETTINGS" />
     <permission android:name="com.shomer.settings.permission.WALLPAPER_V2" android:protectionLevel="signature" />
     <uses-permission android:name="android.permission.CHANGE_CONFIGURATION" />

@@ -155,15 +155,14 @@ internal object WallpaperV2 {
         val warning = if(scope != WallpaperChoices.Scope.BOTH && places.any { it != WallpaperChoices.Place.HOME } && Settings.Secure.getString(c.contentResolver,"shomer_wallpaper_v2") != "1") " · Auto switch needs compatible System UI" else ""
         return if (errors.isEmpty()) "${if (places.size == 1) places.first().label else "All screens"} picture set$warning" else "Choices saved. Couldn't apply: ${errors.joinToString()}"
     }
-    @Synchronized fun connectOuter(c: Context): Bundle {
-        val result=OuterIsolation.connect(c)
+    @Synchronized fun connectOuter(c: Context,method:String,extras:Bundle?): Bundle? {
+        val result=OuterIsolation.transaction(c,method,extras)
         if(OuterIsolation.active(c)) {
             val p=read(c); val old=p?.applied?.get(WallpaperChoices.Place.LOCK.key)
             val now=WallpaperManager.getInstance(c).getWallpaperId(WallpaperManager.FLAG_LOCK)
             if(p!=null && old!=null && old.id<0 && old.ref==WallpaperChoices.SHOMER && now>0 &&
-                Settings.Secure.getString(c.contentResolver,LOCK_CHOICE)=="shomer:"+now) {
+                Settings.Secure.getString(c.contentResolver,LOCK_CHOICE)=="shomer:"+now)
                 write(c,p.copy(applied=p.applied+(WallpaperChoices.Place.LOCK.key to Applied(old.ref,now))))
-            }
         }
         return result
     }
@@ -225,7 +224,7 @@ internal object WallpaperV2 {
             if (place !in places) continue
             val ref = plan.ref(place,current)
             if (ref == WallpaperChoices.NATIVE) continue
-            if(OuterIsolation.active(c) && !OuterIsolation.compatible(c)) { errors+=place.label; continue }
+            if(OuterIsolation.pending(c) || OuterIsolation.active(c) && !OuterIsolation.compatible(c)) { errors+=place.label; continue }
             val id = runCatching { currentId(c,w,place) }.getOrNull()
             if(id==null) { errors+=place.label; continue }
             val previous = plan.applied[place.key]
@@ -332,15 +331,15 @@ class WallpaperV2Provider : ContentProvider() {
     }
     override fun call(method: String,arg: String?,extras: Bundle?): Bundle? = when(method) {
         "home" -> { requireCaller("com.shomer.launcher"); if (extras != null && !extras.isEmpty) null else WallpaperChoices.Mode.values().firstOrNull { it.key==arg }?.let { WallpaperV2.manifest(context!!,it) } }
-        "outer3" -> {
+        "outer3", "outerBegin3", "outerReady3", "outerFinish3", "outerAbort3", "outerPause3" -> {
             requireCaller("com.android.systemui")
-            if(arg!=null || extras!=null && !extras.isEmpty) null
+            if(arg!=null) null
             else {
                 val c=context!!
                 val info=c.packageManager.getPackageInfo("com.android.systemui",0)
                 if(info.longVersionCode<202202292L) null else {
                     val identity=Binder.clearCallingIdentity()
-                    try { WallpaperV2.connectOuter(c) } finally { Binder.restoreCallingIdentity(identity) }
+                    try { WallpaperV2.connectOuter(c,method,extras) } finally { Binder.restoreCallingIdentity(identity) }
                 }
             }
         }

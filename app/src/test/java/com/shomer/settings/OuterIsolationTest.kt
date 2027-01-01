@@ -1,26 +1,76 @@
 package com.shomer.settings
 
 import android.content.Context
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
 import android.provider.Settings
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class OuterIsolationTest {
-    private val context:Context get() = RuntimeEnvironment.getApplication()
-    @Test fun incompatibleOrUnsplitDoesNotActivateMigration() {
-        Settings.Secure.putString(context.contentResolver,"shomer_lock_split","0")
-        assertFalse(OuterIsolation.connect(context).getBoolean("handled"))
-        assertFalse(OuterIsolation.active(context))
-        assertNull(OuterIsolation.id(context))
+    private val c:Context get()=RuntimeEnvironment.getApplication()
+    private fun asset(n:String)=c.assets.open("shomer/$n.png").use{it.readBytes()}
+    private fun fd(bytes:ByteArray):ParcelFileDescriptor {
+        val f=File.createTempFile("wallpaper-test",".png",c.cacheDir);f.writeBytes(bytes)
+        return ParcelFileDescriptor.open(f,ParcelFileDescriptor.MODE_READ_ONLY)
     }
-    @Test fun isolatedSelectionFailsClosedWithoutSnapshot() {
-        Settings.Secure.putString(context.contentResolver,"shomer_outer_isolated_v3","1")
-        assertTrue(OuterIsolation.active(context))
-        assertNull(OuterIsolation.id(context))
-        assertTrue(runCatching { OuterIsolation.chosen(context,null) }.isFailure)
+    private fun transaction(method:String,b:Bundle?=null)=OuterIsolation.transaction(c,method,b)
+    private fun begin(main:ByteArray?,lock:ByteArray?,mainId:Int=11,lockId:Int=12)=transaction("outerBegin3",Bundle().apply{
+        putParcelable("main",main?.let(::fd));putParcelable("lock",lock?.let(::fd));putInt("mainId",mainId);putInt("lockId",lockId)
+    })
+    private fun ready(state:Bundle,lock:ByteArray,lockId:Int)=transaction("outerReady3",Bundle().apply{
+        putInt("mainId",state.getInt("originalId"));putString("mainHash",state.getString("originalHash"));putInt("lockId",lockId);putParcelable("lock",fd(lock))
+    })
+    private fun finish(main:ByteArray,lock:ByteArray,lockId:Int)=transaction("outerFinish3",Bundle().apply{
+        putParcelable("main",fd(main));putParcelable("lock",fd(lock));putInt("lockId",lockId)
+    })
+    private fun photo(state:Bundle):ByteArray?=state.getParcelable<ParcelFileDescriptor>("photo")?.let{
+        ParcelFileDescriptor.AutoCloseInputStream(it).use{stream->stream.readBytes()}
+    }
+    @Before fun clean(){
+        File(c.createDeviceProtectedStorageContext().filesDir,"outer-isolation").deleteRecursively()
+        Settings.Secure.putString(c.contentResolver,"shomer_outer_isolated_v3",null)
+    }
+    @Test fun absentOrOldCompanionDoesNotActivateMigration() {
+        assertFalse(transaction("outer3")!!.getBoolean("handled"))
+        assertFalse(OuterIsolation.active(c));assertFalse(OuterIsolation.pending(c));assertNull(OuterIsolation.id(c))
+    }
+    @Test fun distinctLockAndOuterPreservedExactlyBeforeCommit() {
+        val main=asset("outer-light");val lock=asset("lock-dark")
+        val initial=begin(main,lock)!!;assertEquals("snapshot",initial.getString("phase"))
+        assertFalse(OuterIsolation.active(c));assertTrue(OuterIsolation.pending(c))
+        assertNull(ready(initial,asset("lock-light"),12))
+        assertNull(ready(initial,lock,99));assertFalse(OuterIsolation.active(c))
+        val state=ready(initial,lock,12)!!;assertTrue(state.getBoolean("handled"));assertArrayEquals(main,photo(state))
+        assertEquals(11,OuterIsolation.id(c));assertTrue(OuterIsolation.pending(c))
+        assertNull(finish(asset("system-fixed"),asset("lock-light"),12))
+        val done=finish(asset("system-fixed"),lock,12)!!;assertEquals("fixed",done.getString("phase"));assertArrayEquals(main,photo(done))
+        assertFalse(OuterIsolation.pending(c));assertArrayEquals(main,photo(transaction("outer3")!!))
+    }
+    @Test fun inheritedDefaultRequiresSeparateVerifiedLockBeforeActivation() {
+        val initial=begin(null,null,mainId=0,lockId=-1)!!
+        assertFalse(initial.getBoolean("handled"));assertNull(ready(initial,asset("outer-dark"),21))
+        val lock=asset("lock-"+initial.getString("defaultMode")); val state=ready(initial,lock,21)!!
+        assertTrue(state.getBoolean("handled"));assertNull(photo(state))
+        val done=finish(asset("system-fixed"),lock,21)!!;assertNull(photo(done));assertEquals("fixed",done.getString("phase"))
+    }
+    @Test fun interruptedSnapshotReopensWithoutChangingOldSelection() {
+        val main=asset("outer-light");val lock=asset("lock-light")
+        begin(main,lock)!!
+        val restarted=transaction("outer3")!!;assertEquals("snapshot",restarted.getString("phase"));assertFalse(restarted.getBoolean("handled"))
+        assertNull(begin(asset("outer-dark"),lock));assertFalse(OuterIsolation.active(c))
+        assertEquals("none",transaction("outerAbort3")!!.getString("phase"));assertFalse(OuterIsolation.pending(c))
+    }
+    @Test fun badSourceOrMissingStateNeverStartsMigration() {
+        assertNull(begin(byteArrayOf(1,2,3),asset("lock-light")))
+        assertFalse(OuterIsolation.active(c));assertFalse(OuterIsolation.pending(c))
+        Settings.Secure.putString(c.contentResolver,"shomer_outer_isolated_v3","1")
+        assertTrue(runCatching{OuterIsolation.chosen(c,null)}.isFailure)
     }
 }

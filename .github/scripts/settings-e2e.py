@@ -1037,6 +1037,12 @@ def main():
         adb("shell", "wm", "size", "240x320")
         adb("shell", "wm", "density", "120")
     else:
+        if os.environ.get("RETAINED_OPTIMIZED") != "1":
+            assert "Success" in adb("install", test_apk())
+            output = adb("shell", "am", "instrument", "-w", "-e", "outerIsolation", "true", f"{PACKAGE}.test/{PACKAGE}.ScheduleCheck")
+            print(output)
+            assert "OUTER-ISOLATION-OK" in output, output
+            adb("uninstall", f"{PACKAGE}.test")
         favorites_button()
         one_copy()
         times()

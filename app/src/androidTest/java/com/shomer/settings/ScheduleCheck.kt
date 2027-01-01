@@ -22,9 +22,11 @@ import java.util.Calendar
  */
 class ScheduleCheck : Instrumentation() {
     @Volatile private var current: Activity? = null
+    private var isolation=false
 
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        isolation=arguments?.getString("outerIsolation")=="true"
         start()
     }
 
@@ -37,14 +39,59 @@ class ScheduleCheck : Instrumentation() {
         super.onStart()
         val result = Bundle()
         val text = try {
+            if(isolation) {
+                uiAutomation.adoptShellPermissionIdentity("android.permission.WRITE_SECURE_SETTINGS")
+                checkOuterIsolation()
+                "OUTER-ISOLATION-OK: exact transferred snapshots and lock validation on Android 11"
+            } else {
             uiAutomation.adoptShellPermissionIdentity("android.permission.MANAGE_NOTIFICATIONS")
             check()
             "SCHEDULES-OK: added and typed with the keys, on at its time, off after it, an old one repaired"
+            }
         } catch (e: Throwable) {
             "SCHEDULES-FAILED: ${e.stackTraceToString()}"
         }
         result.putString(REPORT_KEY_STREAMRESULT, "$text\n")
         finish(Activity.RESULT_OK, result)
+    }
+
+    /** Android native bitmap/PFD/AtomicFile test. No actual handset wallpaper mutation.
+     * Shell permissions are used only to set/reset the test marker in the disposable emulator. */
+    private fun checkOuterIsolation() {
+        val c=targetContext.applicationContext
+        val folder=java.io.File(c.createDeviceProtectedStorageContext().filesDir,"outer-isolation")
+        val previous=Settings.Secure.getString(c.contentResolver,"shomer_outer_isolated_v3")
+        check(!folder.exists()&&previous==null)
+        fun asset(n:String)=c.assets.open("shomer/$n.png").use{it.readBytes()}
+        fun fd(bytes:ByteArray):ParcelFileDescriptor {
+            val f=java.io.File.createTempFile("wallpaper-fixture",".png",c.cacheDir);f.writeBytes(bytes)
+            return ParcelFileDescriptor.open(f,ParcelFileDescriptor.MODE_READ_ONLY)
+        }
+        fun tx(method:String,b:Bundle?=null)=OuterIsolation.transaction(c,method,b)
+        fun photo(s:Bundle)=s.getParcelable<ParcelFileDescriptor>("photo")?.let {
+            ParcelFileDescriptor.AutoCloseInputStream(it).use{stream->stream.readBytes()}
+        }
+        try {
+            val main=asset("outer-light");val lock=asset("lock-dark")
+            val snapshot=tx("outerBegin3",Bundle().apply {
+                putParcelable("main",fd(main));putParcelable("lock",fd(lock));putInt("mainId",50);putInt("lockId",51)
+            }) ?: error("snapshot")
+            check(snapshot.getString("phase")=="snapshot"&&!OuterIsolation.active(c))
+            val restart=tx("outer3")!!;check(restart.getString("phase")=="snapshot")
+            fun ready(l:ByteArray)=tx("outerReady3",Bundle().apply{
+                putInt("mainId",50);putString("mainHash",restart.getString("originalHash"));putInt("lockId",51);putParcelable("lock",fd(l))
+            })
+            check(ready(asset("lock-light"))==null&&!OuterIsolation.active(c))
+            val good=ready(lock)?:error("ready");check(OuterIsolation.active(c)&&photo(good)!!.contentEquals(main))
+            val done=tx("outerFinish3",Bundle().apply{
+                putParcelable("main",fd(asset("system-fixed")));putParcelable("lock",fd(lock));putInt("lockId",51)
+            })?:error("finish")
+            check(done.getString("phase")=="fixed"&&photo(done)!!.contentEquals(main))
+            check(photo(tx("outer3")!!)!!.contentEquals(main))
+            check(OuterIsolation.chosen(c,null)!=50&&photo(tx("outer3")!!)==null)
+        } finally {
+            Settings.Secure.putString(c.contentResolver,"shomer_outer_isolated_v3",previous);folder.deleteRecursively()
+        }
     }
 
     private fun check() {
