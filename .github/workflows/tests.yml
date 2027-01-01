@@ -145,11 +145,18 @@ jobs:
           jar="$ANDROID_HOME/platforms/android-34/android.jar"
           javac -nowarn -source 8 -target 8 -cp "$jar" -d "$RUNNER_TEMP/agent" .github/scripts/Agent.java .github/scripts/LockCall.java
           "$ANDROID_HOME/build-tools/35.0.0/d8" --min-api 30 --lib "$jar" --output agent.jar $(find "$RUNNER_TEMP/agent" -name '*.class')
+          # Disposable emulator-only native wallpaper behavior probe, signed with public emulator key.
+          mkdir -p "$RUNNER_TEMP/wallpaper-probe/classes" "$RUNNER_TEMP/wallpaper-probe/dex"
+          javac -nowarn -source 8 -target 8 -cp "$jar" -d "$RUNNER_TEMP/wallpaper-probe/classes" .github/scripts/wallpaper-probe/Probe.java
+          "$ANDROID_HOME/build-tools/35.0.0/d8" --min-api 30 --lib "$jar" --output "$RUNNER_TEMP/wallpaper-probe/dex" $(find "$RUNNER_TEMP/wallpaper-probe/classes" -name '*.class')
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" link -o "$RUNNER_TEMP/wallpaper-probe/raw.apk" -I "$jar" --manifest .github/scripts/wallpaper-probe/AndroidManifest.xml -A app/src/main/assets
+          (cd "$RUNNER_TEMP/wallpaper-probe/dex" && zip -q -j ../raw.apk classes.dex)
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --key "$RUNNER_TEMP/platform.pk8" --cert "$RUNNER_TEMP/platform.x509.pem" --out wallpaper-probe.apk "$RUNNER_TEMP/wallpaper-probe/raw.apk"
       - name: Package exact shared test fixtures
         shell: bash
         run: |
           mkdir qa-shared
-          cp --parents app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk app/build/outputs/apk/androidTest/debug/*.apk platform-signed.apk old-platform-signed.apk agent.jar qa-shared/
+          cp --parents app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk app/build/outputs/apk/androidTest/debug/*.apk platform-signed.apk old-platform-signed.apk agent.jar wallpaper-probe.apk qa-shared/
           printf '%s\n' "$GITHUB_SHA" > qa-shared/candidate.sha
           printf '%s\n' "$GITHUB_RUN_ID" > qa-shared/run.id
           (cd qa-shared && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
@@ -201,7 +208,7 @@ jobs:
           test "$(cat qa-shared/run.id)" = "$GITHUB_RUN_ID"
           (cd qa-shared && sha256sum --check --strict SHA256SUMS)
           cp -a qa-shared/app/. app/
-          cp qa-shared/{platform-signed.apk,old-platform-signed.apk,agent.jar} .
+          cp qa-shared/{platform-signed.apk,old-platform-signed.apk,agent.jar,wallpaper-probe.apk} .
       - name: Enable Android emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

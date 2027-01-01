@@ -1043,6 +1043,11 @@ def main():
             print(output)
             assert "OUTER-ISOLATION-OK" in output, output
             adb("uninstall", f"{PACKAGE}.test")
+            assert "Success" in adb("install", "wallpaper-probe.apk")
+            report = adb("shell", "am", "instrument", "-w", "com.shomer.wallpaperprobe/.Probe")
+            print(report)
+            assert "NATIVE-WALLPAPER-OK" in report, report
+            adb("uninstall", "com.shomer.wallpaperprobe")
         favorites_button()
         one_copy()
         times()

@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.shomer.wallpaperprobe">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="30"/>
+    <uses-permission android:name="android.permission.SET_WALLPAPER"/>
+    <uses-permission android:name="android.permission.READ_WALLPAPER_INTERNAL"/>
+    <application android:label="Disposable native wallpaper probe" android:debuggable="true"/>
+    <instrumentation android:name=".Probe" android:targetPackage="com.shomer.wallpaperprobe"/>
+</manifest>
