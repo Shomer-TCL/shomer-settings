@@ -68,6 +68,27 @@ class OuterIsolationTest {
         assertTrue(state.getBoolean("handled"));assertNull(photo(state))
         val done=finish(asset("system-fixed"),lock,21)!!;assertNull(photo(done));assertEquals("fixed",done.getString("phase"))
     }
+    @Test fun proportionalNativeScaleIsExactAndDistortionRejected() {
+        fun resized(name:String,w:Int,h:Int):ByteArray {
+            val raw=asset(name);val src=android.graphics.BitmapFactory.decodeByteArray(raw,0,raw.size)
+            val target=android.graphics.Bitmap.createScaledBitmap(src,w,h,true)
+            val out=java.io.ByteArrayOutputStream()
+            assertTrue(target.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out))
+            if(target!==src)target.recycle();src.recycle()
+            return out.toByteArray()
+        }
+        val initial=begin(null,null,mainId=0,lockId=-1)!!
+        val lockName="lock-"+initial.getString("defaultMode")
+        assertNull(ready(initial,resized(lockName,300,400).let { bytes ->
+            val bitmap=android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size).copy(android.graphics.Bitmap.Config.ARGB_8888,true)
+            bitmap.setPixel(0,0,0xFFFF0000.toInt())
+            val out=java.io.ByteArrayOutputStream();bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);bitmap.recycle();out.toByteArray()
+        },21))
+        assertNull(ready(initial,resized(lockName,301,400),21))
+        val lock=resized(lockName,300,400)
+        val state=ready(initial,lock,21)!!;assertTrue(state.getBoolean("handled"))
+        assertEquals("fixed",finish(resized("system-fixed",300,400),lock,21)!!.getString("phase"))
+    }
     @Test fun interruptedSnapshotReopensWithoutChangingOldSelection() {
         val main=asset("outer-light");val lock=asset("lock-light")
         begin(main,lock)!!

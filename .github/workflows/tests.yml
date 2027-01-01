@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       part:
-        description: 'all (four fresh groups); lock; owner; half; joint: reuse successful full primary debug APKs'
+        description: 'all (four fresh groups); wallpaper; lock; owner; half; joint: reuse successful full primary debug APKs'
         default: all
       settings_run:
         description: "Joint: exact Settings primary workflow run ID"
@@ -77,7 +77,7 @@ jobs:
         env:
           PART: ${{ inputs.part || 'all' }}
         run: |
-          case "$PART" in all|lock|owner|half) ;; *) echo "Unknown test part"; exit 1;; esac
+          case "$PART" in all|wallpaper|lock|owner|half) ;; *) echo "Unknown test part"; exit 1;; esac
           python3 -m py_compile .github/scripts/settings-e2e.py .github/scripts/wallpaper-qa-artifacts.py .github/scripts/wallpaper-joint-e2e.py
           python3 .github/scripts/wallpaper-qa-artifacts-test.py
       - name: Install pinned Android build tools
@@ -178,7 +178,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON(inputs.part == 'lock' && '["lock"]' || inputs.part == 'owner' && '["owner"]' || inputs.part == 'half' && '["half"]' || '["all","lock","owner","half"]') }}
+        group: ${{ fromJSON(inputs.part == 'wallpaper' && '["wallpaper"]' || inputs.part == 'lock' && '["lock"]' || inputs.part == 'owner' && '["owner"]' || inputs.part == 'half' && '["half"]' || '["all","lock","owner","half"]') }}
     steps:
       - name: Put Android SDK command-line tools on PATH
         # ubuntu-24.04 runner images no longer put sdkmanager/avdmanager on PATH.

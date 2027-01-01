@@ -77,9 +77,14 @@ internal object OuterIsolation {
         if(b==null||!valid(b)||!valid(expected))return false
         if(b.contentEquals(expected))return true
         val o=BitmapFactory.Options().apply{inJustDecodeBounds=true};BitmapFactory.decodeByteArray(b,0,b.size,o)
-        if(o.outWidth.toLong()*o.outHeight>1_000_000)return false
+        if(o.outWidth !in 1..2048 || o.outHeight !in 1..2048 || o.outWidth.toLong()*o.outHeight>4_000_000)return false
         val a=BitmapFactory.decodeByteArray(b,0,b.size)?:return false;val z=BitmapFactory.decodeByteArray(expected,0,expected.size)?:return false
-        return try{a.sameAs(z)}finally{a.recycle();z.recycle()}
+        var scaled:Bitmap?=null
+        return try{
+            if(a.width==z.width&&a.height==z.height)a.sameAs(z)
+            else if(a.width!=Math.round(z.width*a.height.toFloat()/z.height))false
+            else Bitmap.createScaledBitmap(z,a.width,a.height,true).also{scaled=it}.sameAs(a)
+        }finally{if(scaled!=null&&scaled!==z)scaled?.recycle();a.recycle();z.recycle()}
     }
     fun compatible(c:Context)=runCatching{c.packageManager.getPackageInfo("com.android.systemui",0).longVersionCode>=202202292L}.getOrDefault(false)
     fun active(c:Context)=Settings.Secure.getString(c.contentResolver,MARKER)=="1"

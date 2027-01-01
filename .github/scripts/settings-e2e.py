@@ -1009,6 +1009,18 @@ def screen_lock():
     print("PIN: when Android refuses, the page and the log say why, without the PIN.")
 
 
+def wallpaper_isolation_probes():
+    assert "Success" in adb("install", test_apk())
+    output = adb("shell", "am", "instrument", "-w", "-e", "outerIsolation", "true", f"{PACKAGE}.test/{PACKAGE}.ScheduleCheck")
+    print(output)
+    assert "OUTER-ISOLATION-OK" in output, output
+    adb("uninstall", f"{PACKAGE}.test")
+    assert "Success" in adb("install", "wallpaper-probe.apk")
+    report = adb("shell", "am", "instrument", "-w", "com.shomer.wallpaperprobe/.Probe")
+    print(report)
+    assert "NATIVE-WALLPAPER-OK" in report, report
+    adb("uninstall", "com.shomer.wallpaperprobe")
+
 def main():
     if adb("shell", "getprop", "ro.kernel.qemu") != "1":
         raise RuntimeError("This test installs onto a disposable Android emulator only.")
@@ -1033,21 +1045,15 @@ def main():
     wait_for_labels("Settings", "Network & internet")
     print("Settings launched and opened/returned from Network & internet without writing settings.")
     part = os.environ.get("PART")
+    if part == "wallpaper":
+        wallpaper_isolation_probes()
+        return
     if part in ("lock", "owner", "half"):
         adb("shell", "wm", "size", "240x320")
         adb("shell", "wm", "density", "120")
     else:
         if os.environ.get("RETAINED_OPTIMIZED") != "1":
-            assert "Success" in adb("install", test_apk())
-            output = adb("shell", "am", "instrument", "-w", "-e", "outerIsolation", "true", f"{PACKAGE}.test/{PACKAGE}.ScheduleCheck")
-            print(output)
-            assert "OUTER-ISOLATION-OK" in output, output
-            adb("uninstall", f"{PACKAGE}.test")
-            assert "Success" in adb("install", "wallpaper-probe.apk")
-            report = adb("shell", "am", "instrument", "-w", "com.shomer.wallpaperprobe/.Probe")
-            print(report)
-            assert "NATIVE-WALLPAPER-OK" in report, report
-            adb("uninstall", "com.shomer.wallpaperprobe")
+            wallpaper_isolation_probes()
         favorites_button()
         one_copy()
         times()

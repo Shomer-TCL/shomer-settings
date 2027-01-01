@@ -33,8 +33,24 @@ public class Probe extends Instrumentation {
     }
     private static boolean matches(byte[] a,byte[] b){
         if(a==null||b==null)return false;if(Arrays.equals(a,b))return true;
-        Bitmap x=BitmapFactory.decodeByteArray(a,0,a.length),y=BitmapFactory.decodeByteArray(b,0,b.length);
-        try{return x!=null&&y!=null&&x.sameAs(y);}finally{if(x!=null)x.recycle();if(y!=null)y.recycle();}
+        Bitmap x=BitmapFactory.decodeByteArray(a,0,a.length),y=BitmapFactory.decodeByteArray(b,0,b.length),scaled=null;
+        try{
+            if(x==null||y==null||x.getWidth()>2048||x.getHeight()>2048||(long)x.getWidth()*x.getHeight()>4_000_000)return false;
+            if(x.getWidth()==y.getWidth()&&x.getHeight()==y.getHeight())return x.sameAs(y);
+            if(x.getWidth()!=Math.round(y.getWidth()*(float)x.getHeight()/y.getHeight()))return false;
+            scaled=Bitmap.createScaledBitmap(y,x.getWidth(),x.getHeight(),true);return x.sameAs(scaled);
+        }finally{if(scaled!=null&&scaled!=y)scaled.recycle();if(x!=null)x.recycle();if(y!=null)y.recycle();}
+    }
+    private static byte[] rendered(WallpaperManager w,byte[] original)throws Exception{
+        int h=w.getDesiredMinimumHeight();require(h>0&&h<=2048,"desired wallpaper height");
+        Bitmap source=BitmapFactory.decodeByteArray(original,0,original.length),target=null;
+        require(source!=null,"asset");
+        try{
+            if(h==source.getHeight())return original;
+            int width=Math.round(source.getWidth()*(float)h/source.getHeight());require(width>0&&width<=2048&&(long)width*h<=4_000_000,"bounded size");
+            target=Bitmap.createScaledBitmap(source,width,h,true);
+            ByteArrayOutputStream out=new ByteArrayOutputStream();require(target.compress(Bitmap.CompressFormat.PNG,100,out),"compress");return out.toByteArray();
+        }finally{if(target!=null&&target!=source)target.recycle();source.recycle();}
     }
     private static int set(WallpaperManager w,byte[] data,int flag)throws Exception{
         int id=w.setStream(new ByteArrayInputStream(data),null,false,flag);
@@ -50,25 +66,25 @@ public class Probe extends Instrumentation {
             int mainId=set(w,outer,MAIN);int lockId=set(w,lock,LOCK);
             byte[] originalMain=nativeBytes(w,MAIN),originalLock=nativeBytes(w,LOCK);
             require(originalMain!=null&&originalLock!=null,"missing distinct snapshot");
-            set(w,fixed,MAIN);
+            set(w,rendered(w,fixed),MAIN);
             require(w.getWallpaperId(LOCK)==lockId&&Arrays.equals(originalLock,nativeBytes(w,LOCK)),"distinct lock changed");
-            notes.append("distinct lock exact; fixed pixel readback=").append(matches(nativeBytes(w,MAIN),fixed));
+            boolean fixedMatch=matches(nativeBytes(w,MAIN),fixed);
+            require(fixedMatch,"fixed readback not exact after deterministic pre-scale");
+            notes.append("desiredHeight=").append(w.getDesiredMinimumHeight()).append("; distinct lock exact; fixed pixel readback=").append(fixedMatch);
             // Re-establish a shared/absent lock fixture, then materialize the original same
             // Shomer default that the existing split marker represents.
             w.clear(LOCK);set(w,outer,MAIN);w.clear(LOCK);
             require(w.getWallpaperId(LOCK)<0&&nativeBytes(w,LOCK)==null,"missing lock fixture not inherited");
             int inheritedMain=w.getWallpaperId(MAIN);byte[] inheritedBytes=nativeBytes(w,MAIN);
-            int newLock=set(w,lock,LOCK);byte[] materialized=nativeBytes(w,LOCK);
+            int newLock=set(w,rendered(w,lock),LOCK);byte[] materialized=nativeBytes(w,LOCK);
             require(inheritedMain==w.getWallpaperId(MAIN)&&Arrays.equals(inheritedBytes,nativeBytes(w,MAIN)),"lock write changed outer");
             require(materialized!=null,"missing separate lock");
             boolean defaultMatch=matches(materialized,lock);
             notes.append("; default lock pixel readback=").append(defaultMatch);
-            if(defaultMatch){
-                set(w,fixed,MAIN);require(newLock==w.getWallpaperId(LOCK)&&Arrays.equals(materialized,nativeBytes(w,LOCK)),"materialized lock changed");
-                notes.append("; inherited lock preserved; fixed pixel readback=").append(matches(nativeBytes(w,MAIN),fixed));
-            }else{
-                notes.append("; strict migration gate correctly withholds fixed write for this platform");
-            }
+            require(defaultMatch,"default lock not pixel-exact after deterministic pre-scale");
+            set(w,rendered(w,fixed),MAIN);require(newLock==w.getWallpaperId(LOCK)&&Arrays.equals(materialized,nativeBytes(w,LOCK)),"materialized lock changed");
+            require(matches(nativeBytes(w,MAIN),fixed),"inherited fixed readback not exact");
+            notes.append("; inherited lock preserved; fixed pixel readback=true");
             return notes.toString();
         }finally{w.clear(LOCK);w.clear(MAIN);}
     }
