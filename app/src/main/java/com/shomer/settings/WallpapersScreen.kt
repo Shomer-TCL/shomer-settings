@@ -68,7 +68,9 @@ object Wallpapers {
     fun supported(context: Context) = secure(context, Place.OUTER.shown) != null
 
     fun kind(context: Context, place: Place): Kind {
-        val id = manager(context).getWallpaperId(place.flag)
+        val id = if(place==Place.OUTER && OuterIsolation.active(context))
+            OuterIsolation.id(context) ?: return Kind.OTHER else manager(context).getWallpaperId(place.flag)
+        if(place==Place.LOCK && OuterIsolation.active(context) && secure(context,"shomer_lock_choice")=="shomer:"+id) return Kind.SHOMER
         if (prefs(context).getInt("${place.key}_id", Int.MIN_VALUE) == id) {
             when (prefs(context).getString(place.key, null)) {
                 "photo" -> if (copy(context, place).exists()) return Kind.MINE

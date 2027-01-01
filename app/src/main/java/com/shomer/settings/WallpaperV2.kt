@@ -155,6 +155,22 @@ internal object WallpaperV2 {
         val warning = if(scope != WallpaperChoices.Scope.BOTH && places.any { it != WallpaperChoices.Place.HOME } && Settings.Secure.getString(c.contentResolver,"shomer_wallpaper_v2") != "1") " · Auto switch needs compatible System UI" else ""
         return if (errors.isEmpty()) "${if (places.size == 1) places.first().label else "All screens"} picture set$warning" else "Choices saved. Couldn't apply: ${errors.joinToString()}"
     }
+    @Synchronized fun connectOuter(c: Context): Bundle {
+        val result=OuterIsolation.connect(c)
+        if(OuterIsolation.active(c)) {
+            val p=read(c); val old=p?.applied?.get(WallpaperChoices.Place.LOCK.key)
+            val now=WallpaperManager.getInstance(c).getWallpaperId(WallpaperManager.FLAG_LOCK)
+            if(p!=null && old!=null && old.id<0 && old.ref==WallpaperChoices.SHOMER && now>0 &&
+                Settings.Secure.getString(c.contentResolver,LOCK_CHOICE)=="shomer:"+now) {
+                write(c,p.copy(applied=p.applied+(WallpaperChoices.Place.LOCK.key to Applied(old.ref,now))))
+            }
+        }
+        return result
+    }
+    private fun currentId(c:Context,w:WallpaperManager,p:WallpaperChoices.Place):Int =
+        if(p==WallpaperChoices.Place.OUTER && OuterIsolation.active(c))
+            OuterIsolation.id(c) ?: error("isolated outer unavailable")
+        else w.getWallpaperId(flag(p))
     private fun flag(p: WallpaperChoices.Place) = if (p == WallpaperChoices.Place.LOCK) WallpaperManager.FLAG_LOCK else WallpaperManager.FLAG_SYSTEM
     private fun clear(c: Context, w: WallpaperManager, flag: Int) {
         WallpaperManager::class.java.getMethod("clearWallpaper", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).invoke(w,flag,android.os.Process.myUid()/100_000)
@@ -188,6 +204,10 @@ internal object WallpaperV2 {
             ref.startsWith("color:") -> Bitmap.createBitmap(1,1,Bitmap.Config.ARGB_8888).apply { eraseColor(WallpaperChoices.palette.getValue(ref.substringAfter(":"))) }
             ref == WallpaperChoices.SHOMER && p != WallpaperChoices.Place.HOME -> c.assets.open("shomer/${p.key}-${m.key}.png").use { BitmapFactory.decodeStream(it) }
             ref == WallpaperChoices.NATIVE && p != WallpaperChoices.Place.HOME -> {
+                if(p==WallpaperChoices.Place.OUTER && OuterIsolation.active(c)) {
+                    return@runCatching OuterIsolation.picture(c) ?: if(OuterIsolation.id(c)!=null && Wallpapers.kind(c,Wallpapers.Place.OUTER)==Wallpapers.Kind.SHOMER)
+                        c.assets.open("shomer/outer-${m.key}.png").use(BitmapFactory::decodeStream) else null
+                }
                 val old = if (p == WallpaperChoices.Place.LOCK) Wallpapers.Place.LOCK else Wallpapers.Place.OUTER
                 Wallpapers.picture(c,old,Wallpapers.kind(c,old))
             }
@@ -205,21 +225,29 @@ internal object WallpaperV2 {
             if (place !in places) continue
             val ref = plan.ref(place,current)
             if (ref == WallpaperChoices.NATIVE) continue
-            val id = runCatching { w.getWallpaperId(flag(place)) }.getOrNull() ?: continue
+            if(OuterIsolation.active(c) && !OuterIsolation.compatible(c)) { errors+=place.label; continue }
+            val id = runCatching { currentId(c,w,place) }.getOrNull()
+            if(id==null) { errors+=place.label; continue }
             val previous = plan.applied[place.key]
-            if (!explicit && (previous == null || previous.id != id)) continue
+            if (!explicit && (previous == null || previous.id != id) &&
+                !(place==WallpaperChoices.Place.LOCK && OuterIsolation.active(c) && previous?.ref==WallpaperChoices.SHOMER &&
+                  Settings.Secure.getString(c.contentResolver,LOCK_CHOICE)=="shomer:"+id)) continue
             if (previous != null && previous.id == id && previous.ref == ref) continue
             val ok = runCatching {
                 require(w.isWallpaperSupported && w.isSetWallpaperAllowed && Wallpapers.supported(c))
-                if (explicit && (previous == null || previous.id != id)) backupNative(c,w,place,id)
+                val isolated=OuterIsolation.active(c)
+                if (explicit && (previous == null || previous.id != id) && !(isolated && place==WallpaperChoices.Place.OUTER)) backupNative(c,w,place,id)
                 val hadLock = w.getWallpaperId(WallpaperManager.FLAG_LOCK) >= 0
-                if (ref == WallpaperChoices.SHOMER) clear(c,w,flag(place)) else {
+                if (isolated && place==WallpaperChoices.Place.OUTER) {
+                    val source=if(ref==WallpaperChoices.SHOMER) null else picture(c,place,ref,current) ?: error("missing")
+                    OuterIsolation.chosen(c, source?.let { Wallpapers.crop(it,256,256) })
+                } else if (ref == WallpaperChoices.SHOMER && !(isolated && place==WallpaperChoices.Place.LOCK)) clear(c,w,flag(place)) else {
                     val source = picture(c,place,ref,current) ?: error("missing")
                     val target = if (place == WallpaperChoices.Place.OUTER) Wallpapers.crop(source,256,256) else Wallpapers.crop(source,240,320)
                     require(w.setBitmap(target,null,false,flag(place)) != 0)
                 }
-                if (place == WallpaperChoices.Place.OUTER && !hadLock && Settings.Secure.getString(c.contentResolver,SPLIT) == "1") clear(c,w,WallpaperManager.FLAG_LOCK)
-                val now = w.getWallpaperId(flag(place))
+                if (!isolated && place == WallpaperChoices.Place.OUTER && !hadLock && Settings.Secure.getString(c.contentResolver,SPLIT) == "1") clear(c,w,WallpaperManager.FLAG_LOCK)
+                val now = currentId(c,w,place)
                 if (place == WallpaperChoices.Place.LOCK) Settings.Secure.putString(c.contentResolver,LOCK_CHOICE,(if (ref == WallpaperChoices.SHOMER) "shomer:" else "photo:")+now)
                 plan = plan.copy(applied=plan.applied + (place.key to Applied(ref,now)))
                 require(write(c,plan)); true
@@ -261,7 +289,7 @@ internal object WallpaperV2 {
         val manager=WallpaperManager.getInstance(c)
         return places.filter { it!=WallpaperChoices.Place.HOME }.any { place ->
             val old=if(place==WallpaperChoices.Place.LOCK) Wallpapers.Place.LOCK else Wallpapers.Place.OUTER
-            val id=runCatching { manager.getWallpaperId(flag(place)) }.getOrNull()
+            val id=runCatching { currentId(c,manager,place) }.getOrNull()
             (plan.ref(place,mode)==WallpaperChoices.NATIVE || plan.applied[place.key]?.id!=id) &&
                 Wallpapers.kind(c,old) in listOf(Wallpapers.Kind.OTHER,Wallpapers.Kind.SAME)
         }
@@ -277,7 +305,7 @@ internal object WallpaperV2 {
         if (p == WallpaperChoices.Place.HOME) return text
         val active = plan.ref(p, mode(c)); val applied = plan.applied[p.key]
         if (active != WallpaperChoices.NATIVE) {
-            val id = runCatching { WallpaperManager.getInstance(c).getWallpaperId(flag(p)) }.getOrNull()
+            val id = runCatching { currentId(c,WallpaperManager.getInstance(c),p) }.getOrNull()
             if (applied == null || applied.id != id || applied.ref != active) return "$text · not applied"
         }
         return text
@@ -304,6 +332,18 @@ class WallpaperV2Provider : ContentProvider() {
     }
     override fun call(method: String,arg: String?,extras: Bundle?): Bundle? = when(method) {
         "home" -> { requireCaller("com.shomer.launcher"); if (extras != null && !extras.isEmpty) null else WallpaperChoices.Mode.values().firstOrNull { it.key==arg }?.let { WallpaperV2.manifest(context!!,it) } }
+        "outer3" -> {
+            requireCaller("com.android.systemui")
+            if(arg!=null || extras!=null && !extras.isEmpty) null
+            else {
+                val c=context!!
+                val info=c.packageManager.getPackageInfo("com.android.systemui",0)
+                if(info.longVersionCode<202202292L) null else {
+                    val identity=Binder.clearCallingIdentity()
+                    try { WallpaperV2.connectOuter(c) } finally { Binder.restoreCallingIdentity(identity) }
+                }
+            }
+        }
         "reconcile" -> { requireCaller("com.android.systemui"); if(arg!=null || extras!=null && !extras.isEmpty) null else { WallpaperV2.reconcile(context!!); Bundle().apply { putBoolean("ok",true) } } }
         else -> throw UnsupportedOperationException()
     }
