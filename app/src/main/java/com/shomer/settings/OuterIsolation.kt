@@ -37,6 +37,13 @@ internal object OuterIsolation {
         require(a.openRead().use{bounded(it)}.contentEquals(b))
     }
     private fun valid(b:ByteArray):Boolean {
+        // Reject truncated/nonimage inputs before the platform bounds decoder.
+        fun starts(vararg header:Int)=b.size>=header.size && header.indices.all{(b[it].toInt() and 255)==header[it]}
+        val png=starts(137,80,78,71,13,10,26,10)
+        val jpg=starts(255,216,255)
+        val webp=starts(82,73,70,70)&&b.size>=12&&b.copyOfRange(8,12).contentEquals("WEBP".toByteArray())
+        val bmp=starts(66,77)
+        if(!(png||jpg||webp||bmp)||b.size<16)return false
         val o=BitmapFactory.Options().apply{inJustDecodeBounds=true};BitmapFactory.decodeByteArray(b,0,b.size,o)
         return o.outWidth in 1..8192 && o.outHeight in 1..8192 && o.outWidth.toLong()*o.outHeight<=16_000_000
     }

@@ -10,9 +10,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OuterIsolationTest {
     private val c:Context get()=RuntimeEnvironment.getApplication()
     private fun asset(n:String)=c.assets.open("shomer/$n.png").use{it.readBytes()}
